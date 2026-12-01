@@ -1,0 +1,34 @@
+[book]
+title = "Learned Index Lab"
+authors = ["Gilnett"]
+description = "Piecewise Geometric Model (PGM) learned index implementation and benchmarks in pure Rust."
+language = "en"
+src = "docs"
+
+[build]
+create-missing = false
+
+[rust]
+edition = "2024"
+
+[preprocessor.mermaid]
+command = "mdbook-mermaid"
+
+[output.html]
+mathjax-support = true
+site-url = "/learned_index_lab/"
+git-repository-url = "https://github.com/gilnett/learned_index_lab"
+edit-url-template = "https://github.com/gilnett/learned_index_lab/edit/main/{path}"
+default-theme = "navy"
+preferred-dark-theme = "navy"
+additional-js = ["mermaid.min.js", "mermaid-init.js"]
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.search]
+enable = true
+limit-results = 30
+teaser-word-count = 30
+use-boolean-and = true
