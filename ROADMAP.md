@@ -23,7 +23,15 @@ This document outlines planned improvements, architectural documentation, and ex
 
 ---
 
-## Current Status (v0.4.0)
+## v0.4.2: mdBook Documentation Portal & Static GitHub Pages
+
+- [x] **mdBook Documentation Portal & Static GitHub Pages**:
+  - Interactive documentation web portal configured via `book.toml` and `docs/SUMMARY.md` with MathJax and Mermaid support.
+  - Automated GitHub Pages build and deployment workflow in `.github/workflows/pages.yml`.
+
+---
+
+## Current Status (v0.4.2)
 
 - Single-pass Optimal Streaming Piecewise Linear Approximation (PLA) with strict $\epsilon$ error bounds.
 - Hierarchical recursive indexing (`MultilevelPgmIndex`) with $O(h \cdot \log \epsilon)$ lookup latency.
@@ -45,3 +53,5 @@ This document outlines planned improvements, architectural documentation, and ex
   - Dynamic local $\epsilon$ tuning based on segment curvature and slope variance to minimize memory-latency Pareto frontier.
 - [ ] **Concurrent Read-Write Hierarchy**:
   - Latch-free multi-version segment updates allowing concurrent point queries during background batch ingestion.
+- [ ] **Roadmap Decommissioning & Retirement**:
+  - Complete removal of `ROADMAP.md` at the conclusion of v0.5.0, transitioning the crate to maintenance and production stability.

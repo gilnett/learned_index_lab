@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/gilnett/learned_index_lab/actions/workflows/ci.yml/badge.svg)](https://github.com/gilnett/learned_index_lab/actions/workflows/ci.yml)
 [![Crates.io](https://img.shields.io/crates/v/learned_index_lab.svg)](https://crates.io/crates/learned_index_lab)
+[![Docs](https://img.shields.io/badge/Docs-mdBook-blue.svg)](https://gilnett.github.io/learned_index_lab/)
 [![Docs.rs](https://docs.rs/learned_index_lab/badge.svg)](https://docs.rs/learned_index_lab)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-gilnett-FFDD00?style=flat&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/gilnett)
@@ -77,6 +78,8 @@ cargo run --release -- --batch --batch-size 100000
 
 ## Documentation Index
 
+> Read the full interactive documentation on the **[Learned Index Lab mdBook](https://gilnett.github.io/learned_index_lab/)** (with MathJax & Mermaid diagrams).
+
 - **Theoretical Foundations**:
   - [CDF Approximation in Learned Indexes](docs/theory/cdf_learned_index.md): Mathematical regression formulation.
   - [Optimal Streaming PLA](docs/theory/streaming_pla.md): Single-pass bounded slope corridor algorithm.
@@ -110,6 +113,10 @@ cargo run --release -- --batch --batch-size 100000
 ---
 
 ## References
+
+### Documentation & API Reference
+- **[Learned Index Lab mdBook](https://gilnett.github.io/learned_index_lab/)**: Interactive web documentation portal covering architecture, mathematical theory, cookbook recipes, and benchmarks.
+- **[Docs.rs API Reference](https://docs.rs/learned_index_lab)**: Generated Rust API documentation (`PgmIndex`, `MultilevelPgmIndex`, `EytzingerSearch`).
 
 ### Technical Articles & Deep Dives
 - **[Why We've Been Indexing Data Wrong for 50 Years: Replacing B-Trees with Math in Rust](https://dev.to/gilnett/why-weve-been-indexing-data-wrong-for-50-years-replacing-b-trees-with-math-in-rust-nch)**: Architectural breakdown of CPU cache dynamics, the memory wall, mathematical CDF approximation, and real-world system implications of replacing pointer hierarchies with linear functions.
