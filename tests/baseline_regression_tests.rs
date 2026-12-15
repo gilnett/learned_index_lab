@@ -165,6 +165,20 @@ fn test_baseline_pgm_lower_bound_inter_segment_gaps_and_plateaus() {
 }
 
 #[test]
+#[ignore = "TDD bugfix: approx +/- eps overflows isize::MAX on steep segment with huge dx (fixed in PR 2)"]
+fn test_baseline_approx_isize_overflow_safety() {
+    // Segment 0 starts at key=0 with slope=1.0; querying target = u64::MAX - 1 yields
+    // dx ~= 1.84e19, saturating approx to isize::MAX so `approx + eps` overflows in debug
+    // and wraps negative in release.
+    let data = vec![0, 1, 2, 3, u64::MAX];
+    assert_all_engines_parity(
+        &data,
+        1,
+        &[0, 3, 4, i64::MAX as u64, u64::MAX - 1, u64::MAX],
+    );
+}
+
+#[test]
 fn test_baseline_quadratic_curve_parity() {
     let quad_data: Vec<u64> = (0..4_000).map(|i| i * i + 3 * i).collect();
     let mut quad_probes: Vec<u64> = quad_data.iter().step_by(19).copied().collect();
