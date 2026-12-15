@@ -1,0 +1,151 @@
+use learned_index_lab::{MultilevelPgmIndex, PgmIndex};
+use std::ops::Bound;
+use std::sync::{Arc, RwLock};
+use std::thread;
+
+#[test]
+fn test_cookbook_lsm_sstable_double_buffering_recipe() {
+    struct LsmSstableEngine {
+        active_index: RwLock<Arc<PgmIndex>>,
+    }
+
+    impl LsmSstableEngine {
+        fn new(initial_sorted_keys: Vec<u64>, epsilon: usize) -> Self {
+            Self {
+                active_index: RwLock::new(Arc::new(PgmIndex::build(initial_sorted_keys, epsilon))),
+            }
+        }
+
+        fn get(&self, key: u64) -> Option<usize> {
+            let generation = {
+                let guard = self.active_index.read().expect("Lock poisoned");
+                Arc::clone(&guard)
+            };
+            generation.find(key)
+        }
+
+        fn scan(&self, start_key: u64, end_key: u64) -> Vec<u64> {
+            let generation = {
+                let guard = self.active_index.read().expect("Lock poisoned");
+                Arc::clone(&guard)
+            };
+            generation.range(start_key..=end_key).to_vec()
+        }
+
+        fn compact_and_rebuild(&self, sorted_batch: &[u64]) {
+            let current = {
+                let guard = self.active_index.read().expect("Lock poisoned");
+                Arc::clone(&guard)
+            };
+            let new_arc = Arc::new(current.merge_sorted_batch(sorted_batch));
+            let mut guard = self.active_index.write().expect("Lock poisoned");
+            *guard = new_arc;
+        }
+    }
+
+    let engine = LsmSstableEngine::new(vec![10, 30, 50, 70], 4);
+    assert_eq!(engine.get(30), Some(1));
+    assert_eq!(engine.scan(20, 60), vec![30, 50]);
+
+    engine.compact_and_rebuild(&[20, 40, 60]);
+    assert_eq!(engine.scan(20, 60), vec![20, 30, 40, 50, 60]);
+    assert!(engine.get(40).is_some());
+}
+
+#[test]
+fn test_cookbook_columnar_block_zone_maps_recipe() {
+    #[derive(Debug, Clone)]
+    struct BlockDescriptor {
+        block_id: u32,
+        min_key: u64,
+        max_key: u64,
+    }
+
+    struct ColumnarBlockIndex {
+        sparse_index: PgmIndex,
+        blocks: Vec<BlockDescriptor>,
+    }
+
+    impl ColumnarBlockIndex {
+        fn new(blocks: Vec<BlockDescriptor>) -> Self {
+            let boundary_keys: Vec<u64> = blocks.iter().map(|b| b.min_key).collect();
+            let sparse_index = PgmIndex::build(boundary_keys, 8);
+            Self {
+                sparse_index,
+                blocks,
+            }
+        }
+
+        fn locate_candidate_blocks(&self, target_key: u64) -> &[BlockDescriptor] {
+            let lb = self.sparse_index.lower_bound(target_key);
+            let candidate_idx = lb.saturating_sub(1);
+            let end = (candidate_idx + 2).min(self.blocks.len());
+            &self.blocks[candidate_idx..end]
+        }
+    }
+
+    let blocks: Vec<BlockDescriptor> = (0..100)
+        .map(|i| BlockDescriptor {
+            block_id: i,
+            min_key: (i as u64) * 1_000,
+            max_key: (i as u64) * 1_000 + 999,
+        })
+        .collect();
+
+    let index = ColumnarBlockIndex::new(blocks);
+    let candidates = index.locate_candidate_blocks(15_400);
+    assert!(
+        candidates
+            .iter()
+            .any(|b| b.block_id == 15 && b.min_key <= 15_400 && 15_400 <= b.max_key)
+    );
+}
+
+#[test]
+fn test_cookbook_operational_monitoring_and_api_parity() {
+    let data: Vec<u64> = (0..10_000).map(|i| i * 10).collect();
+    let pgm = PgmIndex::build(data.clone(), 16);
+    let ml = MultilevelPgmIndex::build_with_epsilons(data.clone(), 16, 4);
+
+    assert_eq!(pgm.metadata_bytes(), pgm.index_only_bytes());
+    assert_eq!(ml.metadata_bytes(), ml.index_size_in_bytes());
+    assert!(pgm.compression_ratio() > 100.0);
+    assert!(ml.compression_ratio() > 100.0);
+
+    // Empty index safety
+    let empty_pgm = PgmIndex::build(Vec::new(), 8);
+    let empty_ml = MultilevelPgmIndex::build(Vec::new(), 8);
+    assert_eq!(empty_pgm.compression_ratio(), 0.0);
+    assert_eq!(empty_ml.compression_ratio(), 0.0);
+
+    // RangeBounds parity between PgmIndex::range and MultilevelPgmIndex::range_bounds
+    assert_eq!(pgm.range(100..=500), ml.range_bounds(100..=500));
+    assert_eq!(pgm.range(100..500), ml.range_bounds(100..500));
+    assert_eq!(
+        pgm.range((Bound::Excluded(100), Bound::Included(500))),
+        ml.range_bounds((Bound::Excluded(100), Bound::Included(500)))
+    );
+    assert_eq!(pgm.range(..300), ml.range_bounds(..300));
+    assert_eq!(pgm.range(99_950..), ml.range_bounds(99_950..));
+}
+
+#[test]
+fn test_cookbook_concurrent_reads_recipe() {
+    let data: Vec<u64> = (0..5_000).map(|i| i * 2).collect();
+    let shared = Arc::new(PgmIndex::build(data, 16));
+    let mut handles = Vec::new();
+    for t in 0..4u64 {
+        let idx = Arc::clone(&shared);
+        handles.push(thread::spawn(move || {
+            let mut hits = 0usize;
+            for k in (t * 2..10_000).step_by(8) {
+                if idx.find(k).is_some() {
+                    hits += 1;
+                }
+            }
+            hits
+        }));
+    }
+    let total: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
+    assert_eq!(total, 5_000);
+}

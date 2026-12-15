@@ -113,6 +113,24 @@ impl MultilevelPgmIndex {
             .sum()
     }
 
+    /// Unified alias for index metadata footprint in bytes (excluding raw data).
+    #[inline]
+    pub fn metadata_bytes(&self) -> usize {
+        self.index_size_in_bytes()
+    }
+
+    /// Compression ratio `N / S_total` (average number of keys per segment across all levels).
+    /// Returns `0.0` when the index is empty.
+    #[inline]
+    pub fn compression_ratio(&self) -> f64 {
+        let total = self.total_segments();
+        if total == 0 {
+            0.0
+        } else {
+            self.data.len() as f64 / total as f64
+        }
+    }
+
     /// Memory consumed by the indexed raw data in bytes.
     #[inline]
     pub fn data_size_in_bytes(&self) -> usize {
@@ -135,8 +153,8 @@ impl MultilevelPgmIndex {
 
         let eps = self.epsilon as isize;
         let max_idx = (n - 1) as isize;
-        let low = (approx - eps).clamp(0, max_idx) as usize;
-        let high = (approx + eps).clamp(0, max_idx) as usize;
+        let low = approx.saturating_sub(eps).clamp(0, max_idx) as usize;
+        let high = approx.saturating_add(eps).clamp(0, max_idx) as usize;
 
         let slice = &self.data[low..=high];
         if let Ok(offset) = slice.binary_search(&target) {
@@ -180,8 +198,8 @@ impl MultilevelPgmIndex {
 
         let eps = self.epsilon as isize;
         let max_idx = (n - 1) as isize;
-        let low = (approx - eps).clamp(0, max_idx) as usize;
-        let high = (approx + eps).clamp(0, max_idx) as usize;
+        let low = approx.saturating_sub(eps).clamp(0, max_idx) as usize;
+        let high = approx.saturating_add(eps).clamp(0, max_idx) as usize;
 
         if low <= high {
             let slice = &self.data[low..=high];
@@ -192,12 +210,17 @@ impl MultilevelPgmIndex {
             if offset == 0 && (low == 0 || self.data[low - 1] < target) {
                 return low;
             }
-            if offset == slice.len() && high == n - 1 {
-                return n;
+            if offset == slice.len() {
+                if high == n - 1 {
+                    return n;
+                }
+                if self.data[high + 1] >= target {
+                    return high + 1;
+                }
             }
         }
 
-        // Exact fallback via partition_point on the whole array in case of extreme numeric drift
+        // Exact fallback via partition_point on the whole array in case of inter-segment overshoot
         self.data.partition_point(|&x| x < target)
     }
 
@@ -217,6 +240,44 @@ impl MultilevelPgmIndex {
             &self.data[start..end.min(self.data.len())]
         } else {
             &[]
+        }
+    }
+
+    /// Returns a borrowed slice of keys matching any Rust `RangeBounds<u64>`
+    /// (parity with `PgmIndex::range`).
+    pub fn range_bounds<R: std::ops::RangeBounds<u64>>(&self, bounds: R) -> &[u64] {
+        if self.data.is_empty() {
+            return &[];
+        }
+
+        let start_idx = match bounds.start_bound() {
+            std::ops::Bound::Included(&start) => self.lower_bound(start),
+            std::ops::Bound::Excluded(&start) => {
+                let mut idx = self.lower_bound(start);
+                while idx < self.data.len() && self.data[idx] == start {
+                    idx += 1;
+                }
+                idx
+            }
+            std::ops::Bound::Unbounded => 0,
+        };
+
+        let end_idx = match bounds.end_bound() {
+            std::ops::Bound::Included(&end) => {
+                let mut idx = self.lower_bound(end);
+                while idx < self.data.len() && self.data[idx] == end {
+                    idx += 1;
+                }
+                idx
+            }
+            std::ops::Bound::Excluded(&end) => self.lower_bound(end),
+            std::ops::Bound::Unbounded => self.data.len(),
+        };
+
+        if start_idx >= end_idx || start_idx >= self.data.len() {
+            &[]
+        } else {
+            &self.data[start_idx..end_idx.min(self.data.len())]
         }
     }
 
@@ -286,8 +347,14 @@ impl MultilevelPgmIndex {
 
             let eps = self.epsilon_recursive as isize;
             let max_idx = (m - 1) as isize;
-            let low = (approx - eps - 2).clamp(0, max_idx) as usize;
-            let high = (approx + eps + 2).clamp(0, max_idx) as usize;
+            let low = approx
+                .saturating_sub(eps)
+                .saturating_sub(2)
+                .clamp(0, max_idx) as usize;
+            let high = approx
+                .saturating_add(eps)
+                .saturating_add(2)
+                .clamp(0, max_idx) as usize;
 
             if target < child_level[low].key {
                 // Target is before window: search in prefix

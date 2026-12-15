@@ -122,7 +122,6 @@ fn test_baseline_extreme_u64_boundaries_find_and_eytzinger() {
 }
 
 #[test]
-#[ignore = "TDD bugfix: PgmIndex::lower_bound panics on inter-segment gaps and plateau boundaries (fixed in PR 2)"]
 fn test_baseline_pgm_lower_bound_inter_segment_gaps_and_plateaus() {
     // 1. Extreme u64 gaps (e.g. target=999 between 2 and 1_000)
     let i64_max = i64::MAX as u64;
@@ -165,7 +164,6 @@ fn test_baseline_pgm_lower_bound_inter_segment_gaps_and_plateaus() {
 }
 
 #[test]
-#[ignore = "TDD bugfix: approx +/- eps overflows isize::MAX on steep segment with huge dx (fixed in PR 2)"]
 fn test_baseline_approx_isize_overflow_safety() {
     // Segment 0 starts at key=0 with slope=1.0; querying target = u64::MAX - 1 yields
     // dx ~= 1.84e19, saturating approx to isize::MAX so `approx + eps` overflows in debug

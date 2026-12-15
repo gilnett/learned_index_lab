@@ -7,7 +7,6 @@ description = "High-performance Piecewise Geometric Model (PGM) learned index im
 readme = "README.md"
 license = "Apache-2.0"
 repository = "https://github.com/gilnett/learned_index_lab"
-homepage = "https://github.com/gilnett/learned_index_lab"
 documentation = "https://gilnett.github.io/learned_index_lab/"
 keywords = ["learned-index", "pgm-index", "b-tree", "database", "data-structures"]
 categories = ["data-structures", "database-implementations", "algorithms"]
