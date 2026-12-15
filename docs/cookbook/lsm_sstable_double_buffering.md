@@ -66,7 +66,7 @@ impl LsmSstableEngine {
             Arc::clone(&*guard)
         };
 
-        generation.range(start_key, end_key).to_vec()
+        generation.range(start_key..=end_key).to_vec()
     }
 
     /// Background compaction worker: merges incoming sorted batch and swaps pointer.

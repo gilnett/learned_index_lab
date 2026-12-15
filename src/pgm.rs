@@ -149,8 +149,8 @@ impl PgmIndex {
 
         let eps = self.epsilon as isize;
         let max_idx = (n - 1) as isize;
-        let low = (approx - eps).clamp(0, max_idx) as usize;
-        let high = (approx + eps).clamp(0, max_idx) as usize;
+        let low = approx.saturating_sub(eps).clamp(0, max_idx) as usize;
+        let high = approx.saturating_add(eps).clamp(0, max_idx) as usize;
 
         if low > high {
             return None;
@@ -194,8 +194,8 @@ impl PgmIndex {
 
         let eps = self.epsilon as isize;
         let max_idx = (n - 1) as isize;
-        let low = (approx - eps).clamp(0, max_idx) as usize;
-        let high = (approx + eps).clamp(0, max_idx) as usize;
+        let low = approx.saturating_sub(eps).clamp(0, max_idx) as usize;
+        let high = approx.saturating_add(eps).clamp(0, max_idx) as usize;
 
         if low <= high {
             let slice = &self.data[low..=high];
@@ -206,18 +206,23 @@ impl PgmIndex {
             if offset == 0 && (low == 0 || self.data[low - 1] < target) {
                 return low;
             }
-            if offset == slice.len() && high == n - 1 {
-                return n;
+            if offset == slice.len() {
+                if high == n - 1 {
+                    return n;
+                }
+                if self.data[high + 1] >= target {
+                    return high + 1;
+                }
             }
         }
 
-        debug_assert!(
-            false,
-            "Invariant violation: bounded window [{}, {}] missed lower_bound target {} in PGM segment",
-            low, high, target
-        );
-
-        self.data.partition_point(|&x| x < target)
+        // Bounded fallback when an absent target falls inside an inter-segment gap
+        // where linear extrapolation overshoots the segment's end.
+        if target <= self.data[low] {
+            self.data[..low].partition_point(|&x| x < target)
+        } else {
+            high + 1 + self.data[high + 1..].partition_point(|&x| x < target)
+        }
     }
 
     /// Returns a slice of keys within the specified range bounds.
@@ -280,6 +285,23 @@ impl PgmIndex {
     pub fn index_only_bytes(&self) -> usize {
         (self.segments.capacity() * std::mem::size_of::<Segment>())
             + std::mem::size_of::<PgmIndex>()
+    }
+
+    /// Unified alias for index metadata footprint in bytes (excluding raw data).
+    #[inline]
+    pub fn metadata_bytes(&self) -> usize {
+        self.index_only_bytes()
+    }
+
+    /// Compression ratio `N / S` (average number of indexed keys per linear segment).
+    /// Returns `0.0` when the index is empty.
+    #[inline]
+    pub fn compression_ratio(&self) -> f64 {
+        if self.segments.is_empty() {
+            0.0
+        } else {
+            self.data.len() as f64 / self.segments.len() as f64
+        }
     }
 
     /// Merges an already sorted batch of keys into this index, producing a new index
