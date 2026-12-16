@@ -35,10 +35,10 @@ jobs:
       - name: Setup mdBook
         uses: peaceiris/actions-mdbook@v2
         with:
-          mdbook-version: 'latest'
+          mdbook-version: '0.4.48'
 
       - name: Install mdbook-mermaid
-        uses: cargo-bins/cargo-binstall@main
+        uses: cargo-bins/cargo-binstall@v1
       - run: cargo binstall -y mdbook-mermaid
 
       - name: Prepare mermaid assets and build book
