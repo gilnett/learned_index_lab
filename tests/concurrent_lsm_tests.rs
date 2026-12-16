@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 #[test]
-#[ignore = "TDD: implemented in PR 8"]
 fn test_concurrent_lsm_insert_delete_tombstone_and_reinsert() {
     let idx = ConcurrentPgmIndex::new(vec![10, 20, 30, 40, 50], 4, 4);
     assert!(idx.contains(30));
@@ -42,7 +41,6 @@ fn test_concurrent_lsm_insert_delete_tombstone_and_reinsert() {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 8"]
 fn test_concurrent_mvcc_security_stress_readers_writers_and_tombstones() {
     let base: Vec<u64> = (0..2_000).map(|i| i * 2).collect();
     let idx = Arc::new(ConcurrentPgmIndex::new(base, 8, 256));
