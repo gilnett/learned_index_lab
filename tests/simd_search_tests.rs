@@ -12,7 +12,6 @@ fn test_cache_aligned_epsilon_constant_invariants() {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 4"]
 fn test_simd_local_search_parity_across_lengths_and_unaligned_subslices() {
     for len in 0..=65 {
         let base: Vec<u64> = (0..len).map(|i| (i as u64) * 3 + 10).collect();
@@ -57,7 +56,6 @@ fn test_simd_local_search_parity_across_lengths_and_unaligned_subslices() {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 4"]
 fn test_simd_security_signed_unsigned_pivot_values() {
     // Security test: AVX2 _mm256_cmpgt_epi64 compares signed i64 values; missing the
     // 1u64 << 63 bias causes silent wrong results across i64::MAX / i64::MAX + 1.
@@ -98,7 +96,6 @@ fn test_simd_security_signed_unsigned_pivot_values() {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 4"]
 fn test_simd_segment_key_search_and_cache_aligned_constructors() {
     let segments: Vec<Segment> = (0..32)
         .map(|i| Segment {

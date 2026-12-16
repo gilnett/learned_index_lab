@@ -126,8 +126,9 @@ impl PgmIndex {
 
     /// Builds a hardware-aware PGM index with `epsilon` sized to fit `2 * epsilon` keys
     /// inside 2 contiguous 64-byte cache lines.
-    pub fn build_cache_aligned(_data: Vec<u64>) -> Self {
-        unimplemented!("TDD stub: implemented in PR 4")
+    pub fn build_cache_aligned(data: Vec<u64>) -> Self {
+        let eps = crate::search::cache_aligned_epsilon::<u64>();
+        Self::build(data, eps)
     }
 
     /// Finds the exact index of target key if present.
@@ -163,10 +164,7 @@ impl PgmIndex {
         }
 
         let slice = &self.data[low..=high];
-        match slice.binary_search(&target) {
-            Ok(offset) => Some(low + offset),
-            Err(_) => None,
-        }
+        crate::search::find_local(slice, target).map(|offset| low + offset)
     }
 
     /// Returns the index of the first element that is greater than or equal to `target`.
@@ -205,7 +203,7 @@ impl PgmIndex {
 
         if low <= high {
             let slice = &self.data[low..=high];
-            let offset = slice.partition_point(|&x| x < target);
+            let offset = crate::search::lower_bound_local(slice, target);
             if offset > 0 && offset < slice.len() {
                 return low + offset;
             }

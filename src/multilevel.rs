@@ -93,8 +93,9 @@ impl MultilevelPgmIndex {
     }
 
     /// Builds a hardware-aware multi-level PGM index calibrated to 64-byte cache lines.
-    pub fn build_cache_aligned(_data: Vec<u64>) -> Self {
-        unimplemented!("TDD stub: implemented in PR 4")
+    pub fn build_cache_aligned(data: Vec<u64>) -> Self {
+        let eps = crate::search::cache_aligned_epsilon::<u64>();
+        Self::build(data, eps)
     }
 
     /// Tree height (number of levels). Returns 0 for empty dataset.
@@ -162,7 +163,7 @@ impl MultilevelPgmIndex {
         let high = approx.saturating_add(eps).clamp(0, max_idx) as usize;
 
         let slice = &self.data[low..=high];
-        if let Ok(offset) = slice.binary_search(&target) {
+        if let Some(offset) = crate::search::find_local(slice, target) {
             return Some(low + offset);
         }
 
@@ -208,7 +209,7 @@ impl MultilevelPgmIndex {
 
         if low <= high {
             let slice = &self.data[low..=high];
-            let offset = slice.partition_point(|&x| x < target);
+            let offset = crate::search::lower_bound_local(slice, target);
             if offset > 0 && offset < slice.len() {
                 return low + offset;
             }
@@ -376,14 +377,8 @@ impl MultilevelPgmIndex {
                     Err(i) => high + (i - 1),
                 };
             } else {
-                // Target is within [low, high]: binary search the slice
-                let slice = &child_level[low..=high];
-                let local_idx = match slice.binary_search_by_key(&target, |s| s.key) {
-                    Ok(i) => i,
-                    Err(0) => 0,
-                    Err(i) => i - 1,
-                };
-                seg_idx = low + local_idx;
+                // Target is within [low, high]: SIMD/branchless local segment scan
+                seg_idx = crate::search::find_segment_simd(child_level, low, high, target);
             }
         }
 
