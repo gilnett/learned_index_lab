@@ -22,7 +22,6 @@ fn write_sosd_file(path: &PathBuf, keys: &[u64]) {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 5"]
 fn test_mmap_valid_sosd_binary_and_borrowed_pgm_zero_copy() {
     let path = temp_file_path("valid_sosd");
     let keys: Vec<u64> = (0..4_096).map(|i| i * 13 + 7).collect();
@@ -47,7 +46,6 @@ fn test_mmap_valid_sosd_binary_and_borrowed_pgm_zero_copy() {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 5"]
 fn test_mmap_security_malformed_truncated_overflow_and_unsorted_files() {
     // 1. Empty file
     let empty_path = temp_file_path("empty");

@@ -34,6 +34,13 @@ pub enum DistributionType {
     SosdOsmCellIds,
     SosdWikiTs,
     SosdBooks,
+    SosdAmzn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueryDistribution {
+    Uniform,
+    Zipf,
 }
 
 impl DistributionType {
@@ -45,6 +52,7 @@ impl DistributionType {
             Self::SosdOsmCellIds => "SOSD OpenStreetMap (OSM CellIDs)",
             Self::SosdWikiTs => "SOSD Wikipedia Timestamps (Wiki-TS)",
             Self::SosdBooks => "SOSD Books (Heavy-Tailed Book ISBNs)",
+            Self::SosdAmzn => "SOSD Amazon (Book Sales Popularity)",
         }
     }
 
@@ -56,6 +64,7 @@ impl DistributionType {
             Self::SosdOsmCellIds => 16,
             Self::SosdWikiTs => 32,
             Self::SosdBooks => 16,
+            Self::SosdAmzn => 16,
         }
     }
 }
@@ -152,9 +161,59 @@ pub fn generate_dataset(dist: DistributionType, count: usize, seed: u64) -> Vec<
             }
             data = raw;
         }
+        DistributionType::SosdAmzn => {
+            let mut raw = Vec::with_capacity(count);
+            let mut base = 1_000_000u64;
+            for i in 0..count {
+                if i % 500 == 0 {
+                    base += 10_000 + (rng.next_u64() % 200_000);
+                } else {
+                    base += 1 + (rng.next_u64() % 7);
+                }
+                raw.push(base);
+            }
+            data = raw;
+        }
     }
 
     data
+}
+
+/// Generates hit query keys sampled either uniformly or with a Zipfian/Pareto skew.
+pub fn generate_hit_queries(
+    dataset: &[u64],
+    count: usize,
+    query_dist: QueryDistribution,
+    zipf_skew: f64,
+    rng: &mut Rng,
+) -> Vec<u64> {
+    if dataset.is_empty() || count == 0 {
+        return Vec::new();
+    }
+    let n = dataset.len();
+    let mut queries = Vec::with_capacity(count);
+
+    match query_dist {
+        QueryDistribution::Uniform => {
+            for _ in 0..count {
+                let idx = (rng.next_u64() as usize) % n;
+                queries.push(dataset[idx]);
+            }
+        }
+        QueryDistribution::Zipf => {
+            // Inverse-CDF Pareto approximation: larger skew concentrates hits on hot head keys.
+            let s = zipf_skew.clamp(0.1, 3.0);
+            let n_f = n as f64;
+            for _ in 0..count {
+                let u = rng.next_f64().clamp(1e-12, 1.0 - 1e-12);
+                let rank = ((n_f.powf(u.powf(s))) - 1.0).floor() as usize;
+                let idx = rank.min(n - 1);
+                queries.push(dataset[idx]);
+            }
+        }
+    }
+
+    queries
 }
 
 pub fn generate_internal_miss_queries(dataset: &[u64], count: usize, rng: &mut Rng) -> Vec<u64> {
@@ -192,4 +251,34 @@ pub fn generate_internal_miss_queries(dataset: &[u64], count: usize, rng: &mut R
     }
 
     queries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sosd_amzn_sorted_and_non_empty() {
+        let data = generate_dataset(DistributionType::SosdAmzn, 2_000, 42);
+        assert_eq!(data.len(), 2_000);
+        assert!(data.windows(2).all(|w| w[0] <= w[1]));
+    }
+
+    #[test]
+    fn test_zipf_query_distribution_hot_head_concentration_and_determinism() {
+        let data: Vec<u64> = (0..10_000).collect();
+        let mut rng_a = Rng::new(123);
+        let mut rng_b = Rng::new(123);
+        let q_a = generate_hit_queries(&data, 5_000, QueryDistribution::Zipf, 1.5, &mut rng_a);
+        let q_b = generate_hit_queries(&data, 5_000, QueryDistribution::Zipf, 1.5, &mut rng_b);
+        assert_eq!(q_a, q_b);
+
+        let hot_cutoff = data[data.len() / 10];
+        let hot_hits = q_a.iter().filter(|&&k| k < hot_cutoff).count();
+        assert!(
+            hot_hits > (q_a.len() * 60) / 100,
+            "Expected Zipf skew=1.5 to concentrate >60% hits in top 10% keys, got {hot_hits}/{}",
+            q_a.len()
+        );
+    }
 }

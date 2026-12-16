@@ -2,7 +2,8 @@
 // Repetitive suite runner and metric aggregation
 
 use crate::bench::dataset::{
-    DistributionType, Rng, generate_dataset, generate_internal_miss_queries,
+    DistributionType, QueryDistribution, Rng, generate_dataset, generate_hit_queries,
+    generate_internal_miss_queries,
 };
 use crate::bench::reporting::{mean, print_comparative_table};
 use crate::bench::target::{
@@ -10,6 +11,7 @@ use crate::bench::target::{
 };
 
 /// Executes isolated tests for each target across `num_runs` iterations, printing details and summary.
+#[allow(clippy::too_many_arguments)]
 pub fn execute_target_suite(
     dist: DistributionType,
     targets: &[BenchmarkTarget],
@@ -17,6 +19,8 @@ pub fn execute_target_suite(
     n_items: usize,
     n_queries: usize,
     num_runs: usize,
+    query_dist: QueryDistribution,
+    zipf_skew: f64,
 ) -> Vec<TargetAggregateSummary> {
     println!("\n{}", "=".repeat(110));
     println!(
@@ -48,11 +52,8 @@ pub fn execute_target_suite(
             let dataset = generate_dataset(dist, n_items, seed);
 
             let mut rng = Rng::new(seed + 10_000);
-            let mut hit_queries = Vec::with_capacity(n_queries / 2);
-            for _ in 0..(n_queries / 2) {
-                let idx = (rng.next_u64() as usize) % dataset.len();
-                hit_queries.push(dataset[idx]);
-            }
+            let hit_queries =
+                generate_hit_queries(&dataset, n_queries / 2, query_dist, zipf_skew, &mut rng);
             let miss_queries = generate_internal_miss_queries(&dataset, n_queries / 2, &mut rng);
 
             let m = run_isolated_target_benchmark(

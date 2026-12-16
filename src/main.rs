@@ -21,6 +21,27 @@ fn main() {
         return;
     }
 
+    if let Some(ref sosd_path) = config.sosd_file {
+        match learned_index_lab::MmapKeys::open(sosd_path) {
+            Ok(mapped) => {
+                let t0 = std::time::Instant::now();
+                let pgm = learned_index_lab::BorrowedPgmIndex::build(&mapped, 16);
+                let build_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                println!(
+                    "Mapped SOSD dataset '{}' ({} keys) in {:.2} ms ({} segments)",
+                    sosd_path,
+                    mapped.len(),
+                    build_ms,
+                    pgm.segments.len()
+                );
+            }
+            Err(err) => {
+                eprintln!("Failed to open SOSD dataset '{}': {}", sosd_path, err);
+            }
+        }
+        return;
+    }
+
     println!("{}", "=".repeat(110));
     println!("   LEARNED INDEX BENCHMARK HARNESS : STATISTICAL MULTI-TARGET SUITE");
     println!(
@@ -46,6 +67,8 @@ fn main() {
             config.n_items,
             config.n_queries,
             config.num_runs,
+            config.query_dist,
+            config.zipf_skew,
         );
         all_suite_summaries.push((dist, summaries));
     }
