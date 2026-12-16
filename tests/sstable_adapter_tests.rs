@@ -5,7 +5,6 @@ use learned_index_lab::{
 };
 
 #[test]
-#[ignore = "TDD: implemented in PR 7"]
 fn test_sstable_roundtrip_unaligned_zero_copy_and_columnar_pruning() {
     let data: Vec<u64> = (0..5_000).map(|i| i * 9 + (i / 100) * 50).collect();
     let pgm = PgmIndex::build(data.clone(), 8);
@@ -48,7 +47,6 @@ fn test_sstable_roundtrip_unaligned_zero_copy_and_columnar_pruning() {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 7"]
 fn test_sstable_security_corrupted_headers_overflow_and_nan_rejection() {
     let pgm = PgmIndex::build((0..100).map(|i| i * 5).collect(), 4);
     let valid = BlockIndexWriter::encode_pgm(&pgm);
