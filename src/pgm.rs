@@ -124,6 +124,12 @@ impl PgmIndex {
         }
     }
 
+    /// Builds a hardware-aware PGM index with `epsilon` sized to fit `2 * epsilon` keys
+    /// inside 2 contiguous 64-byte cache lines.
+    pub fn build_cache_aligned(_data: Vec<u64>) -> Self {
+        unimplemented!("TDD stub: implemented in PR 4")
+    }
+
     /// Finds the exact index of target key if present.
     #[inline]
     pub fn find(&self, target: u64) -> Option<usize> {

@@ -15,10 +15,23 @@
 //! assert_eq!(pgm.find(99), None);
 //! ```
 
+pub mod adaptive;
+pub mod concurrent;
 pub mod eytzinger;
+pub mod mmap;
 pub mod multilevel;
 pub mod pgm;
+pub mod search;
+pub mod sstable;
 
+pub use adaptive::{
+    AdaptiveConfig, AdaptiveError, AdaptivePgmIndex, AdaptiveSegment, ParetoReport,
+};
+pub use concurrent::ConcurrentPgmIndex;
 pub use eytzinger::EytzingerSearch;
+pub use mmap::{BorrowedPgmIndex, MmapError, MmapKeys};
 pub use multilevel::MultilevelPgmIndex;
 pub use pgm::{PgmIndex, Segment};
+pub use sstable::{
+    BlockDescriptor, BlockIndexWriter, ColumnarBlockIndex, SstableBlockIndex, SstableError,
+};

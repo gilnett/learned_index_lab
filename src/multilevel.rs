@@ -92,6 +92,11 @@ impl MultilevelPgmIndex {
         Self::build_with_epsilons(data, epsilon, epsilon)
     }
 
+    /// Builds a hardware-aware multi-level PGM index calibrated to 64-byte cache lines.
+    pub fn build_cache_aligned(_data: Vec<u64>) -> Self {
+        unimplemented!("TDD stub: implemented in PR 4")
+    }
+
     /// Tree height (number of levels). Returns 0 for empty dataset.
     #[inline]
     pub fn height(&self) -> usize {
