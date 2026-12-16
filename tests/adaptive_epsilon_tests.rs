@@ -1,7 +1,6 @@
 use learned_index_lab::{AdaptiveConfig, AdaptiveError, AdaptivePgmIndex};
 
 #[test]
-#[ignore = "TDD: implemented in PR 6"]
 fn test_adaptive_epsilon_security_invalid_configs_rejected() {
     let data = vec![10, 20, 30, 40, 50];
 
@@ -42,7 +41,6 @@ fn test_adaptive_epsilon_security_invalid_configs_rejected() {
 }
 
 #[test]
-#[ignore = "TDD: implemented in PR 6"]
 fn test_adaptive_epsilon_mixed_curvature_parity_and_budget() {
     // Region 1: perfectly linear; Region 2: strongly curved quadratic + step gaps
     let mut data = Vec::with_capacity(6_000);
