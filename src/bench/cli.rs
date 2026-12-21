@@ -1,7 +1,7 @@
 // Copyright (c) Learned Index
 // Command-line arguments parsing and help menu
 
-use crate::bench::dataset::DistributionType;
+use crate::bench::dataset::{DistributionType, QueryDistribution};
 use crate::bench::target::BenchmarkTarget;
 
 pub struct CliConfig {
@@ -12,6 +12,9 @@ pub struct CliConfig {
     pub suites: Vec<(DistributionType, usize)>,
     pub run_batch: bool,
     pub batch_size: usize,
+    pub query_dist: QueryDistribution,
+    pub zipf_skew: f64,
+    pub sosd_file: Option<String>,
 }
 
 pub fn print_help() {
@@ -27,8 +30,15 @@ pub fn print_help() {
     println!("    -k, --keys <N>          Number of dataset keys [default: 1000000]");
     println!("    -q, --queries <N>       Number of search queries per run [default: 100000]");
     println!(
-        "    -s, --suite <S>         Distribution suite: all, dense, uniform, lognormal, osm, wiki, books, sosd [default: all]"
+        "    -s, --suite <S>         Distribution suite: all, dense, uniform, lognormal, osm, wiki, books, amzn, sosd [default: all]"
     );
+    println!(
+        "        --query-dist <D>    Query workload distribution: uniform, zipf [default: uniform]"
+    );
+    println!(
+        "        --zipf-skew <F>     Zipfian skew factor when --query-dist zipf [default: 1.2]"
+    );
+    println!("        --sosd-file <PATH>  Load real SOSD binary dataset via zero-copy mmap");
     println!(
         "    -b, --batch             Run batch ingestion & rebuild benchmark (SSTable vs BTree)"
     );
@@ -51,6 +61,9 @@ pub fn parse_cli_args(args: &[String]) -> Option<CliConfig> {
     let mut suite_filter = "all".to_string();
     let mut run_batch = false;
     let mut batch_size = 50_000usize;
+    let mut query_dist = QueryDistribution::Uniform;
+    let mut zipf_skew = 1.2f64;
+    let mut sosd_file: Option<String> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -115,6 +128,33 @@ pub fn parse_cli_args(args: &[String]) -> Option<CliConfig> {
                     suite_filter = args[i].to_ascii_lowercase();
                 }
             }
+            "--query-dist" => {
+                if i + 1 < args.len() {
+                    i += 1;
+                    if args[i].eq_ignore_ascii_case("zipf") {
+                        query_dist = QueryDistribution::Zipf;
+                    } else {
+                        query_dist = QueryDistribution::Uniform;
+                    }
+                }
+            }
+            "--zipf-skew" => {
+                if i + 1 < args.len() {
+                    i += 1;
+                    if let Ok(v) = args[i].parse::<f64>()
+                        && v.is_finite()
+                        && v > 0.0
+                    {
+                        zipf_skew = v;
+                    }
+                }
+            }
+            "--sosd-file" => {
+                if i + 1 < args.len() {
+                    i += 1;
+                    sosd_file = Some(args[i].clone());
+                }
+            }
             other => {
                 if other.eq_ignore_ascii_case("all") {
                     selected_targets = BenchmarkTarget::ALL.to_vec();
@@ -170,6 +210,12 @@ pub fn parse_cli_args(args: &[String]) -> Option<CliConfig> {
                 DistributionType::SosdBooks.default_epsilon(),
             ));
         }
+        "amzn" | "amazon" => {
+            suites.push((
+                DistributionType::SosdAmzn,
+                DistributionType::SosdAmzn.default_epsilon(),
+            ));
+        }
         "sosd" => {
             suites.push((
                 DistributionType::SosdOsmCellIds,
@@ -182,6 +228,10 @@ pub fn parse_cli_args(args: &[String]) -> Option<CliConfig> {
             suites.push((
                 DistributionType::SosdBooks,
                 DistributionType::SosdBooks.default_epsilon(),
+            ));
+            suites.push((
+                DistributionType::SosdAmzn,
+                DistributionType::SosdAmzn.default_epsilon(),
             ));
         }
         _ => {
@@ -209,6 +259,10 @@ pub fn parse_cli_args(args: &[String]) -> Option<CliConfig> {
                 DistributionType::SosdBooks,
                 DistributionType::SosdBooks.default_epsilon(),
             ));
+            suites.push((
+                DistributionType::SosdAmzn,
+                DistributionType::SosdAmzn.default_epsilon(),
+            ));
         }
     }
 
@@ -220,6 +274,9 @@ pub fn parse_cli_args(args: &[String]) -> Option<CliConfig> {
         suites,
         run_batch,
         batch_size,
+        query_dist,
+        zipf_skew,
+        sosd_file,
     })
 }
 
@@ -241,7 +298,7 @@ mod tests {
         assert_eq!(cfg.n_items, 1_000_000);
         assert_eq!(cfg.n_queries, 100_000);
         assert_eq!(cfg.selected_targets.len(), 5);
-        assert_eq!(cfg.suites.len(), 6);
+        assert_eq!(cfg.suites.len(), 7);
         assert!(!cfg.run_batch);
     }
 
@@ -259,8 +316,24 @@ mod tests {
         assert_eq!(cfg.selected_targets.len(), 2);
         assert!(cfg.selected_targets.contains(&BenchmarkTarget::Multilevel));
         assert!(cfg.selected_targets.contains(&BenchmarkTarget::Pgm));
-        assert_eq!(cfg.suites.len(), 3); // 3 SOSD suites
+        assert_eq!(cfg.suites.len(), 4); // 4 SOSD suites (osm, wiki, books, amzn)
         assert_eq!(cfg.num_runs, 5);
+    }
+
+    #[test]
+    fn test_cli_zipf_and_sosd_file() {
+        let args = vec![
+            "--query-dist".to_string(),
+            "zipf".to_string(),
+            "--zipf-skew".to_string(),
+            "1.4".to_string(),
+            "--sosd-file".to_string(),
+            "data.bin".to_string(),
+        ];
+        let cfg = parse_cli_args(&args).expect("Zipf/SOSD args should parse");
+        assert_eq!(cfg.query_dist, QueryDistribution::Zipf);
+        assert!((cfg.zipf_skew - 1.4).abs() < 1e-9);
+        assert_eq!(cfg.sosd_file.as_deref(), Some("data.bin"));
     }
 
     #[test]
