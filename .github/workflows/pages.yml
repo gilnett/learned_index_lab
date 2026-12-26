@@ -38,7 +38,7 @@ jobs:
           mdbook-version: '0.4.48'
 
       - name: Install mdbook-mermaid
-        uses: cargo-bins/cargo-binstall@v1
+        uses: cargo-bins/cargo-binstall@v1.19.1
       - run: cargo binstall -y mdbook-mermaid
 
       - name: Prepare mermaid assets and build book
