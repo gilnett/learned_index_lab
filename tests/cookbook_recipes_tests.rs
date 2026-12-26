@@ -1,4 +1,8 @@
-use learned_index_lab::{MultilevelPgmIndex, PgmIndex};
+use learned_index_lab::{
+    AdaptiveConfig, AdaptivePgmIndex, BlockDescriptor as PublicBlockDescriptor, BlockIndexWriter,
+    BorrowedPgmIndex, ColumnarBlockIndex as PublicColumnarBlockIndex, ConcurrentPgmIndex,
+    MultilevelPgmIndex, PgmIndex, SstableBlockIndex,
+};
 use std::ops::Bound;
 use std::sync::{Arc, RwLock};
 use std::thread;
@@ -148,4 +152,81 @@ fn test_cookbook_concurrent_reads_recipe() {
     }
     let total: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
     assert_eq!(total, 5_000);
+}
+
+#[test]
+fn test_cookbook_point_and_range_queries_accessors_recipe() {
+    let keys: Vec<u64> = (0..1_000).map(|i| i * 10).collect();
+    let pgm = PgmIndex::build(keys.clone(), 32);
+    let ml = MultilevelPgmIndex::build_with_epsilons(keys.clone(), 32, 16);
+
+    assert!(!pgm.segments().is_empty());
+    assert_eq!(pgm.data().len(), keys.len());
+    assert_eq!(ml.data().len(), keys.len());
+
+    let idx = pgm.find(500).expect("key 500 must exist");
+    assert_eq!(pgm.data()[idx], 500);
+
+    let lb = pgm.lower_bound(505);
+    assert_eq!(pgm.data()[lb], 510);
+
+    assert_eq!(pgm.range(200..250), &[200, 210, 220, 230, 240]);
+    let (inv_start, inv_end) = (500, 200);
+    assert_eq!(pgm.range(inv_start..inv_end), &[]);
+}
+
+#[test]
+fn test_cookbook_v05_patterns_borrowed_adaptive_sstable_and_concurrent() {
+    let keys: Vec<u64> = (0..2_000).map(|i| i * 5).collect();
+
+    // Borrowed zero-copy PGM over an external slice
+    let borrowed = BorrowedPgmIndex::build(&keys, 16);
+    assert_eq!(borrowed.find(500), Some(100));
+    assert_eq!(borrowed.range(50..=70), &[50, 55, 60, 65, 70]);
+
+    // Adaptive PGM accessors
+    let adaptive = AdaptivePgmIndex::build(
+        keys.clone(),
+        AdaptiveConfig {
+            min_epsilon: 4,
+            max_epsilon: 32,
+            memory_budget_bytes: None,
+            curvature_threshold: 0.25,
+        },
+    )
+    .expect("adaptive build must succeed");
+    assert!(!adaptive.segments().is_empty());
+    assert_eq!(adaptive.data().len(), keys.len());
+    assert_eq!(adaptive.find(500), Some(100));
+
+    // SSTable zero-copy codec + ColumnarBlockIndex
+    let pgm = PgmIndex::build(keys.clone(), 8);
+    let encoded = BlockIndexWriter::encode_pgm(&pgm);
+    let view = SstableBlockIndex::from_bytes(&encoded).expect("valid SSTable buffer");
+    assert!(view.predict_block_range(500).contains(&100));
+
+    let blocks: Vec<PublicBlockDescriptor> = (0..32)
+        .map(|id| PublicBlockDescriptor {
+            block_id: id,
+            min_key: (id as u64) * 1_000,
+            max_key: (id as u64) * 1_000 + 999,
+            byte_offset: (id as u64) * 4096,
+            compressed_size: 4096,
+        })
+        .collect();
+    let columnar = PublicColumnarBlockIndex::new(blocks, 4);
+    assert!(
+        columnar
+            .locate_candidate_blocks(12_500)
+            .iter()
+            .any(|b| b.block_id == 12)
+    );
+
+    // Concurrent MVCC index
+    let concurrent = ConcurrentPgmIndex::new(vec![10, 20, 30, 40], 4, 8);
+    concurrent.insert(25);
+    concurrent.delete(30);
+    concurrent.compact();
+    assert!(concurrent.contains(25));
+    assert!(!concurrent.contains(30));
 }

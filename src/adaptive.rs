@@ -331,6 +331,18 @@ impl AdaptivePgmIndex {
         }
     }
 
+    /// Returns a borrowed slice of the adaptive linear segments.
+    #[inline]
+    pub fn segments(&self) -> &[AdaptiveSegment] {
+        &self.segments
+    }
+
+    /// Returns a borrowed slice of the underlying sorted keys.
+    #[inline]
+    pub fn data(&self) -> &[u64] {
+        &self.data
+    }
+
     #[inline]
     pub fn metadata_bytes(&self) -> usize {
         Self::segments_metadata_bytes(&self.segments)

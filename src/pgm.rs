@@ -291,6 +291,18 @@ impl PgmIndex {
             + std::mem::size_of::<PgmIndex>()
     }
 
+    /// Returns a borrowed slice of the learned linear segments.
+    #[inline]
+    pub fn segments(&self) -> &[Segment] {
+        &self.segments
+    }
+
+    /// Returns a borrowed slice of the underlying sorted keys.
+    #[inline]
+    pub fn data(&self) -> &[u64] {
+        &self.data
+    }
+
     /// Unified alias for index metadata footprint in bytes (excluding raw data).
     #[inline]
     pub fn metadata_bytes(&self) -> usize {

@@ -137,6 +137,12 @@ impl MultilevelPgmIndex {
         }
     }
 
+    /// Returns a borrowed slice of the underlying sorted keys.
+    #[inline]
+    pub fn data(&self) -> &[u64] {
+        &self.data
+    }
+
     /// Memory consumed by the indexed raw data in bytes.
     #[inline]
     pub fn data_size_in_bytes(&self) -> usize {
