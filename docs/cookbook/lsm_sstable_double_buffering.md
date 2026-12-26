@@ -96,4 +96,4 @@ impl LsmSstableEngine {
 
 1. **Zero Reader Downtime**: Active lookups are never blocked by the CPU-intensive 2-way merge or segment construction.
 2. **Deterministic Memory Footprint**: The previous generation is freed automatically as soon as existing readers drop their cloned `Arc` references.
-3. **Throughput**: Single-pass PLA constructs segments at $> 10\text{ M keys/second}$, minimizing the compaction window.
+3. **Throughput**: Single-pass streaming PLA runs in $O(N + M)$ time; see [Statistical Benchmarks](../benchmarks/statistical_benchmarks.md) for measured 10-run batch merge durations and throughput.

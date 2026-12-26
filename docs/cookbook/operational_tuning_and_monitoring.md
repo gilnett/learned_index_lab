@@ -10,12 +10,12 @@ On x86_64 and ARM64 architectures, CPU cache lines are 64 bytes wide (storing ex
 
 The local search window size is $2\varepsilon + 1$ keys. Choosing $\varepsilon$ as a multiple of 8 aligns the search window to physical cache lines:
 
-| $\varepsilon$ | Local Search Window ($2\varepsilon + 1$) | Cache Lines (64-byte) | Hardware Cache Tier | Best For |
-| :---: | :---: | :---: | :---: | :--- |
-| **8** | 17 keys (136 bytes) | ~2 cache lines | L1 Data Cache | Low-latency point lookups |
-| **16** | 33 keys (264 bytes) | ~4 cache lines | L1 / L2 Cache | General-purpose default |
-| **32** | 65 keys (520 bytes) | ~8 cache lines | L2 Cache | High-compression datasets |
-| **64** | 129 keys (1032 bytes) | ~16 cache lines | L2 / L3 Cache | Ultra-low RAM footprint |
+| $\varepsilon$ | Window Keys ($2\varepsilon + 1$) | Window Size (B) | Aligned 64 B Lines | Worst-Case Unaligned 64 B Lines | Cache Tier |
+| :---: | ---: | ---: | ---: | ---: | :--- |
+| 8 | 17 | 136 | 3 | 4 | L1 Data Cache |
+| 16 | 33 | 264 | 5 | 6 | L1 / L2 Cache |
+| 32 | 65 | 520 | 9 | 10 | L2 Cache |
+| 64 | 129 | 1,032 | 17 | 18 | L2 / L3 Cache |
 
 ---
 
@@ -34,11 +34,11 @@ flowchart TD
 
 ### Health Metrics Reference
 
-| Metric | Calculation | Healthy Range | Degraded Signal | Recommended Action |
-| :--- | :--- | :--- | :--- | :--- |
-| **Compression Ratio** | `N/S` (keys per segment) | $> 100\times$ | $< 50\times$ | Increase $\varepsilon$ or evaluate key distribution skew |
-| **Index Metadata Size** | `pgm.metadata_bytes()` | $< 1\%$ of raw data | $> 5\%$ of raw data | Switch to `MultilevelPgmIndex` |
-| **Lookup Latency** | Mean point lookup time | $100 - 150\text{ ns}$ | $> 300\text{ ns}$ | Segments overflowing L3 cache; add hierarchical level |
+| Metric | API Call | Interpretation | Recommended Action |
+| :--- | :--- | :--- | :--- |
+| Compression Ratio | `pgm.compression_ratio()` | Average keys per linear segment (`N / S`) | Increase $\varepsilon$ or evaluate `BTreeMap` / `EytzingerSearch` if `N / S` drops low |
+| Index Metadata Size | `pgm.metadata_bytes()` | Metadata bytes excluding raw key buffer | Switch to `MultilevelPgmIndex` or `AdaptivePgmIndex` with `memory_budget_bytes` |
+| Lookup Latency | Application histogram | Compare against baseline on target distribution | Measure with `cargo run --release -- --runs 10` on representative data |
 
 ---
 

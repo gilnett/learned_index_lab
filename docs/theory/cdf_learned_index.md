@@ -27,4 +27,4 @@ By approximating the CDF with functional models (such as piecewise linear segmen
 - **Seminal Paper**: Kraska, T., Beutel, A., Chi, E. H., Dean, J., & Polyzotis, N. (2018). *"The Case for Learned Index Structures"*, ACM SIGMOD.
   - [Direct PDF Download (arXiv)](https://arxiv.org/pdf/1712.01208)
   - [arXiv:1712.01208 (Abstract & Citation)](https://arxiv.org/abs/1712.01208)
-- **MIT Data Systems Group**: [The Case for Learned Index Structures Overview](https://dsg.csail.mit.edu/projects/learnedindexes/)
+- **SOSD Benchmark Suite**: [GitHub learnedsystems/SOSD](https://github.com/learnedsystems/SOSD) · [arXiv:1908.07009](https://arxiv.org/abs/1908.07009)

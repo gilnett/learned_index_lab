@@ -15,6 +15,7 @@
   - [Bounded Local Search & Error Corridors](theory/bounded_local_search.md)
   - [Hierarchical Multilevel PGM-Index](theory/hierarchical_multilevel_pgm.md)
   - [Epsilon Tuning & Hardware Cache Hierarchy](theory/epsilon_tuning_and_cache.md)
+  - [SIMD Local Search & Adaptive Epsilon (v0.5.0)](theory/v05_simd_and_adaptive_epsilon.md)
   - [Duplicate Keys & Plateaus in Streaming PLA](theory/duplicate_keys_handling.md)
   - [Batch Merge & Streaming PLA Rebuild](theory/batch_merge_rebuild.md)
   - [Cache-Conscious Eytzinger Layout](theory/eytzinger_layout.md)
@@ -28,6 +29,7 @@
   - [Recipe 3: LSM SSTable Double-Buffering & Compaction](cookbook/lsm_sstable_double_buffering.md)
   - [Recipe 4: Columnar Block Indexing & Zone Map Pruning](cookbook/columnar_block_zone_maps.md)
   - [Recipe 5: Operational Tuning, Monitoring & Checklist](cookbook/operational_tuning_and_monitoring.md)
+  - [Recipe 6: v0.5.0 Production Modules (mmap, SSTable Codec & Concurrent Index)](cookbook/v05_mmap_sstable_and_concurrent.md)
 
 # Benchmarks
 

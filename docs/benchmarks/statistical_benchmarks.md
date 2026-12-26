@@ -1,177 +1,225 @@
-# Statistical Benchmarks & Comparative Analysis (v0.4.0)
+# Statistical Benchmarks & Comparative Analysis (v0.5.0)
 
-This document presents a rigorous, unbiased evaluation methodology, workload distributions, per-scenario statistical results, and architectural trade-offs across 5 distinct search paradigms:
-1. **`std::collections::BTreeMap`**: Rust standard library pointer-based dynamic search tree (B-Tree).
-2. **`Flat slice::binary_search`**: In-situ contiguous sorted slice binary search.
-3. **`EytzingerSearch`**: 1-based complete binary tree array layout with branchless `cmov` traversal.
-4. **`PgmIndex`**: Piecewise Geometric Model learned index with bounded linear approximation corridors.
-5. **`MultilevelPgmIndex`**: Hierarchical recursive PGM-Index with $O(h \cdot \log \epsilon)$ descent.
+This document presents reproducible 10-run statistical results across 5 search paradigms:
+1. `std::collections::BTreeMap`: Rust standard library pointer-based dynamic search tree.
+2. `Flat slice::binary_search`: In-situ contiguous sorted slice binary search.
+3. `EytzingerSearch`: 1-based complete binary tree array layout with branchless traversal.
+4. `PgmIndex`: Piecewise Geometric Model learned index with SIMD/branchless local corridor search.
+5. `MultilevelPgmIndex`: Hierarchical recursive PGM-Index with $O(h \cdot \log \epsilon)$ descent.
 
 ---
 
 ## Benchmark Methodology
 
-- **Hardware Platform**: x86_64, Windows, Rust `--release` mode.
-- **Dataset Size**: 1,000,000 keys (64-bit unsigned integers, $8\text{ MB}$ raw data).
-- **Queries**: 100,000 lookups per run (50% hits, 50% internal misses within $[k_0, k_{N-1}]$).
-- **Workload Distributions**: 6 distinct benchmark profiles:
-  - Synthetic: Dense Sequential Time-Series ($\epsilon = 32$), Uniform Sparse Random ($\epsilon = 16$), Heavy-Tailed Lognormal ($\epsilon = 16$).
-  - SOSD Real-World: OpenStreetMap Cell IDs (`osm_cellids`, $\epsilon = 16$), Wikipedia Timestamps (`wiki_ts`, $\epsilon = 32$), Book ISBNs (`books`, $\epsilon = 16$).
-- **Repetitions**: 5 consecutive isolated runs per target and per suite (30 independent runs total per structure).
-- **Cache Isolation**: 32MB L1-L3 cache eviction barrier (`clear_cpu_cache()`) executed before every construction and lookup phase.
-- **Thread Safety**: Single-threaded execution (`--test-threads=1`) to eliminate core scheduling jitter.
+- **Hardware & Build**: x86_64 Windows, Rust `--release` mode (AVX2 runtime dispatch active for `PgmIndex` and `MultilevelPgmIndex`).
+- **Dataset Size**: `1,000,000` keys (`u64`, `7.629 MiB` raw contiguous buffer).
+- **Queries**: `100,000` lookups per run (`50%` hits, `50%` internal misses within $[k_0, k_{N-1}]$).
+- **Workload Distributions (7 suites)**:
+  - Synthetic profiles: Dense Sequential Time-Series ($\epsilon = 32$), Uniform Sparse Random ($\epsilon = 16$), Heavy-Tailed Lognormal ($\epsilon = 16$).
+  - SOSD-inspired synthetic profiles (`src/bench/dataset.rs`): OpenStreetMap Cell IDs (`osm`, $\epsilon = 16$), Wikipedia Timestamps (`wiki`, $\epsilon = 32$), Book ISBNs (`books`, $\epsilon = 16$), Amazon Book Sales (`amzn`, $\epsilon = 16$). External binary SOSD files are supported via `--sosd-file <PATH>` (`MmapKeys`).
+- **Repetitions**: `10` isolated runs per target per suite (`70` independent runs per target overall).
+- **Cache Isolation**: `32 MiB` cache eviction barrier (`clear_cpu_cache()`) executed before each build and lookup phase.
+- **Speed Ratio Definition**: `BTreeMap Mean Total Latency / Target Mean Total Latency`.
+- **Reproducibility Command**: `cargo run --release -- --runs 10`.
 
 ---
 
 ## Memory Model Distinction: Metadata vs. Total Resident Memory
 
-When evaluating memory consumption, a critical distinction must be drawn between **index metadata overhead** and **total resident memory**:
+All memory values are reported in IEC `MiB` (`1 MiB = 1,048,576 bytes`) with 3 decimal places.
 
-| Structure | Raw Data Buffer (1M keys) | Index Metadata Overhead | Total Resident Memory | Mutation / Ingestion Model |
-| :--- | :--- | :--- | :--- | :--- |
-| **`Flat Slice`** | 7.63 MB (10⁶ × 8 B) | **0.00 KB** | **7.63 MB** | Read-only (shift O(N)) |
-| **`Eytzinger (In-Situ)`** | 7.63 MB (level-order) | **0.00 KB** | **7.63 MB** | Read-only (rebuild required) |
-| **`Eytzinger (Index)`** | 7.63 MB (sorted source) | 7.63 MB (tree array) | 15.26 MB | Read-only (rebuild required) |
-| **`PgmIndex`** | 7.63 MB (10⁶ × 8 B) | 3.1 KB – 1.50 MB | 7.63 MB – 9.13 MB | Read-only (batch merge O(N+M)) |
-| **`MultilevelPgmIndex`** | 7.63 MB (10⁶ × 8 B) | 2.0 KB – 1.32 MB | 7.63 MB – 8.95 MB | Read-only (batch merge O(N+M)) |
-| **`BTreeMap`** | Embedded in heap nodes | ~45.78 MB (nodes + pointers) | 45.78 MB | Dynamic (in-place O(log N)) |
+| Structure | Raw Data Buffer (MiB) | Index Metadata Min (MiB) | Index Metadata Max (MiB) | Total Memory Min (MiB) | Total Memory Max (MiB) | Mutation Model |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| Flat Slice | 7.629 | 0.000 | 0.000 | 7.629 | 7.629 | Read-only |
+| Eytzinger | 7.629 | 7.629 | 7.629 | 15.259 | 15.259 | Read-only (rebuild) |
+| PgmIndex | 7.629 | 0.003 | 1.500 | 7.632 | 9.129 | Batch merge $O(N + M)$ |
+| MultilevelPgmIndex | 7.629 | 0.002 | 1.320 | 7.631 | 8.949 | Batch merge $O(N + M)$ |
+| BTreeMap | 0.000 | 45.776 | 45.776 | 45.776 | 45.776 | Dynamic in-place $O(\log N)$ |
 
-* `PgmIndex` and `MultilevelPgmIndex` do not replace the underlying data buffer; they are secondary index structures requiring the raw contiguous sorted slice ($7.63\text{ MB}$).
-* While PGM reduces *index metadata* by up to 14,700x relative to `BTreeMap` on linear workloads, the *total process memory reduction* is approximately **5.0x to 5.7x** ($7.63\text{ MB}$ vs $45.78\text{ MB}$).
+`BTreeMap` embeds keys directly inside heap-allocated B-Tree nodes (`45.776 MiB` total). `PgmIndex` and `MultilevelPgmIndex` index an external or owned sorted slice (`7.629 MiB`), so total resident memory is `7.629 MiB` plus metadata.
 
 ---
 
-## Detailed Results by Distribution
+## Detailed Results by Distribution (10 Runs per Target)
 
-### 1. Dense Sequential Time-Series Data ($\epsilon = 32$)
-Monotonically increasing telemetry timestamps or auto-increment primary keys. Highly linear CDF.
+### 1. Dense Sequential Time-Series ($\epsilon = 32$)
 
-| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Metadata | Moyenne Totale Latence | Speedup vs BTree |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BTreeMap** | 66.57 ms | 224.1 ns | 229.4 ns | 229.1 ns | 45.78 MB | 227.5 ns | 1.00x |
-| **Flat Slice** | **0.00 ms** | 168.2 ns | 139.4 ns | **122.7 ns** | **0.00 KB** | 143.4 ns | 1.33x |
-| **Eytzinger** | 5.54 ms | 137.8 ns | 140.8 ns | 143.1 ns | 7.63 MB | 140.6 ns | 1.63x |
-| **PGM-Index** | 4.64 ms | **107.1 ns** | **101.0 ns** | 132.0 ns | 3.1 KB | **113.4 ns** | **2.09x** |
-| **Multilevel PGM** | 4.61 ms | 145.8 ns | 133.1 ns | 206.4 ns | 2.0 KB | 161.8 ns | 1.54x |
+Segments: `PgmIndex = 93`, `MultilevelPgmIndex = 94`.
 
-* **Analysis**: PGM achieves its best relative performance here (2.09x vs BTree). The nearly perfect linear CDF is compressed into only 93 segments ($3.1\text{ KB}$), fitting permanently into the L1 CPU cache.
-* **Trade-off**: `Flat Slice` requires 0 ms build time and 0 KB metadata with respectable 143.4 ns latency.
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 72.65 | 286.9 | 324.5 | 311.5 | 45.776 | 307.6 | 1.00x |
+| Flat Slice | 0.00 | 183.5 | 174.6 | 197.7 | 0.000 | 185.3 | 1.66x |
+| Eytzinger | 5.46 | 139.8 | 131.9 | 138.7 | 7.629 | 136.8 | 2.25x |
+| PGM-Index | 6.69 | 122.0 | 107.3 | 160.3 | 0.003 | 129.9 | 2.37x |
+| Multilevel PGM | 6.70 | 167.1 | 154.7 | 253.1 | 0.002 | 191.7 | 1.60x |
+
+The nearly linear CDF fits into 93 segments (`0.003 MiB`), keeping the segment array within L1 cache.
 
 ---
 
 ### 2. Uniform Sparse Random Keys ($\epsilon = 16$)
-Uniform 64-bit random values across a wide domain ($[0, 10^{12}]$).
 
-| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Metadata | Moyenne Totale Latence | Speedup vs BTree |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BTreeMap** | 66.36 ms | 240.6 ns | 252.7 ns | 232.5 ns | 45.78 MB | 241.9 ns | 1.00x |
-| **Flat Slice** | **0.00 ms** | 152.5 ns | 133.0 ns | 135.5 ns | **0.00 KB** | 140.4 ns | 1.58x |
-| **Eytzinger** | 5.43 ms | 130.1 ns | 132.6 ns | **126.8 ns** | 7.63 MB | 129.8 ns | 1.85x |
-| **PGM-Index** | 5.16 ms | **126.3 ns** | **115.0 ns** | 137.9 ns | 48.1 KB | **126.4 ns** | **1.91x** |
-| **Multilevel PGM** | 4.80 ms | 139.1 ns | 121.8 ns | 199.9 ns | 33.0 KB | 153.6 ns | 1.73x |
+Segments: `PgmIndex = 1,416`, `MultilevelPgmIndex = 1,417`.
 
-* **Analysis**: PGM generates 1,416 segments ($48.1\text{ KB}$), remaining within L2 cache. PGM-Index (126.4 ns) and Eytzinger (129.8 ns) perform neck-and-neck, both outperforming BTreeMap by $\sim 1.9\text{x}$.
-* **Trade-off**: Eytzinger achieves near-identical latency without floating-point ALU operations.
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 67.90 | 245.2 | 254.3 | 248.0 | 45.776 | 249.2 | 1.00x |
+| Flat Slice | 0.00 | 180.5 | 175.1 | 172.9 | 0.000 | 176.2 | 1.41x |
+| Eytzinger | 5.78 | 130.8 | 125.8 | 129.0 | 7.629 | 128.5 | 1.94x |
+| PGM-Index | 7.33 | 125.5 | 117.2 | 141.4 | 0.047 | 128.0 | 1.95x |
+| Multilevel PGM | 7.24 | 139.1 | 138.5 | 191.3 | 0.032 | 156.3 | 1.59x |
 
----
-
-### 3. Clustered Heavy-Tailed Lognormal Distribution ($\epsilon = 16$)
-Power-law distribution with heavy skew in low values and an extended sparse tail.
-
-| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Metadata | Moyenne Totale Latence | Speedup vs BTree |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BTreeMap** | 65.83 ms | 227.6 ns | 228.7 ns | 228.1 ns | 45.78 MB | 228.1 ns | 1.00x |
-| **Flat Slice** | **0.00 ms** | 174.0 ns | 138.4 ns | 153.8 ns | **0.00 KB** | 155.4 ns | 1.31x |
-| **Eytzinger** | 5.35 ms | 132.9 ns | 130.7 ns | **131.8 ns** | 7.63 MB | 131.8 ns | 1.71x |
-| **PGM-Index** | 5.16 ms | **117.0 ns** | **105.0 ns** | 139.5 ns | 12.1 KB | **120.5 ns** | **1.95x** |
-| **Multilevel PGM** | 5.12 ms | 154.8 ns | 131.9 ns | 215.0 ns | 10.8 KB | 167.2 ns | 1.47x |
-
-* **Analysis**: Streaming PLA compresses the skewed CDF effectively into 475 segments ($12.1\text{ KB}$), delivering 120.5 ns latency.
-* **Trade-off**: On `lower_bound`, Eytzinger remains faster (131.8 ns vs 139.5 ns for PGM).
+`PGM-Index` (`128.0 ns`) and `Eytzinger` (`128.5 ns`) record nearly identical mean total latency on uniform random keys.
 
 ---
 
-### 4. SOSD OpenStreetMap (OSM CellIDs) ($\epsilon = 16$)
-Geospatial Hilbert cell IDs from real-world OpenStreetMap data with irregular cluster densities.
+### 3. Heavy-Tailed Lognormal Distribution ($\epsilon = 16$)
 
-| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Metadata | Moyenne Totale Latence | Speedup vs BTree |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BTreeMap** | 66.08 ms | 232.4 ns | 247.0 ns | 244.6 ns | 45.78 MB | 241.3 ns | 1.00x |
-| **Flat Slice** | **0.00 ms** | 151.3 ns | 132.6 ns | 136.2 ns | **0.00 KB** | 140.1 ns | 1.54x |
-| **Eytzinger** | 5.25 ms | 140.3 ns | 135.8 ns | **127.9 ns** | 7.63 MB | 134.7 ns | 1.66x |
-| **PGM-Index** | 5.11 ms | **119.9 ns** | **123.2 ns** | 151.8 ns | 192.1 KB | **131.6 ns** | **1.94x** |
-| **Multilevel PGM** | 4.95 ms | 160.3 ns | 150.2 ns | 204.7 ns | 97.4 KB | 171.7 ns | 1.45x |
+Segments: `PgmIndex = 475`, `MultilevelPgmIndex = 478`.
 
-* **Analysis**: Despite generating 4,145 segments ($192.1\text{ KB}$), PGM-Index retains an edge in point lookups (119.9 ns), while Eytzinger is faster on range/predecessor queries (`lower_bound`: 127.9 ns).
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 73.79 | 299.4 | 312.8 | 336.4 | 45.776 | 316.2 | 1.00x |
+| Flat Slice | 0.00 | 235.9 | 225.1 | 229.3 | 0.000 | 230.1 | 1.37x |
+| Eytzinger | 6.19 | 201.3 | 164.6 | 160.8 | 7.629 | 175.5 | 1.80x |
+| PGM-Index | 6.43 | 165.2 | 155.8 | 175.1 | 0.012 | 165.4 | 1.91x |
+| Multilevel PGM | 6.55 | 169.9 | 181.8 | 261.2 | 0.010 | 204.3 | 1.55x |
 
----
-
-### 5. SOSD Wikipedia Timestamps (Wiki-TS) ($\epsilon = 32$)
-Real-world edit log timestamps featuring plateaus of duplicate keys, micro-bursts, and idle gaps.
-
-| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Metadata | Moyenne Totale Latence | Speedup vs BTree |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BTreeMap** | 36.32 ms | **111.1 ns** | **104.2 ns** | **108.7 ns** | 45.78 MB | **108.0 ns** | **1.00x** |
-| **Flat Slice** | **0.00 ms** | 134.6 ns | 111.7 ns | 124.2 ns | **0.00 KB** | 123.5 ns | 0.83x |
-| **Eytzinger** | 5.30 ms | 131.9 ns | 124.5 ns | 137.2 ns | 7.63 MB | 131.2 ns | 0.84x |
-| **PGM-Index** | 5.57 ms | 136.5 ns | 135.3 ns | 167.6 ns | 192.1 KB | 146.5 ns | 0.81x (slower) |
-| **Multilevel PGM** | 4.86 ms | 153.9 ns | 197.7 ns | 209.6 ns | 152.3 KB | 187.1 ns | 0.72x (slower) |
-
-* **Key Takeaway**: **`BTreeMap` is 1.35x faster than `PGM-Index` and 1.73x faster than `Multilevel PGM`**.
-* **Reason**: Micro-bursts and duplicate keys force frequent segment restarts (6,593 segments), degrading binary search over segments. B-Tree node caching handles bursty repeated queries more efficiently than linear projection.
+Streaming PLA compresses the lognormal curve into 475 segments (`0.012 MiB`). `Eytzinger` records lower `lower_bound` latency (`160.8 ns` vs `175.1 ns`).
 
 ---
 
-### 6. SOSD Books (Heavy-Tailed Book ISBNs) ($\epsilon = 16$)
-Real-world Book ISBNs from SOSD benchmark, displaying extreme Pareto step functions and cluster voids.
+### 4. SOSD OpenStreetMap Profile (`osm`, $\epsilon = 16$)
 
-| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Metadata | Moyenne Totale Latence | Speedup vs BTree |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BTreeMap** | 11.34 ms | **37.3 ns** | **26.0 ns** | **41.5 ns** | 45.78 MB | **34.9 ns** | **1.00x** |
-| **Flat Slice** | **0.00 ms** | 64.9 ns | 25.4 ns | 62.2 ns | **0.00 KB** | 50.8 ns | 0.58x (slower) |
-| **Eytzinger** | 5.34 ms | 58.6 ns | 32.4 ns | 59.8 ns | 7.63 MB | 50.3 ns | 0.64x (slower) |
-| **PGM-Index** | 3.06 ms | 86.3 ns | 63.5 ns | 151.1 ns | 1.50 MB | 100.3 ns | 0.43x (2.87x slower) |
-| **Multilevel PGM** | 3.33 ms | 144.2 ns | 115.3 ns | 201.2 ns | 1.32 MB | 153.6 ns | 0.26x (4.40x slower) |
+Segments: `PgmIndex = 4,145`, `MultilevelPgmIndex = 4,151`.
 
-* **Key Takeaway**: **`BTreeMap` significantly outperforms all learned and binary approaches**. It is **2.87x faster than PGM-Index** and **4.40x faster than Multilevel PGM**.
-* **Reason**: Severe non-linearity breaks piecewise linear approximation, yielding 55,167 segments ($1.50\text{ MB}$ of metadata). Binary searching through a 1.50 MB segment array incurs repeated L2/L3 cache misses. Meanwhile, B-Tree branches quickly isolate dense prefixes.
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 73.51 | 289.8 | 301.3 | 303.5 | 45.776 | 298.2 | 1.00x |
+| Flat Slice | 0.00 | 191.6 | 199.2 | 185.7 | 0.000 | 192.2 | 1.55x |
+| Eytzinger | 5.65 | 165.8 | 167.8 | 163.9 | 7.629 | 165.8 | 1.80x |
+| PGM-Index | 6.21 | 171.0 | 156.6 | 177.1 | 0.188 | 168.2 | 1.77x |
+| Multilevel PGM | 5.97 | 164.2 | 165.9 | 214.1 | 0.095 | 181.4 | 1.64x |
 
----
-
-## Grand Summary (30 Runs Per Target Across All 6 Workload Suites)
-
-| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Metadata | Moyenne Totale Latence | Speedup vs BTree | Total Memory (Data + Index) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BTreeMap** | 52.08 ms | 178.8 ns | 181.3 ns | 180.7 ns | 45.78 MB | 180.3 ns | 1.00x | 45.78 MB |
-| **Flat Slice** | **0.00 ms** | 140.9 ns | 113.4 ns | 122.4 ns | **0.00 KB** | 125.6 ns | 1.27x | **7.63 MB** |
-| **Eytzinger** | 5.37 ms | 122.0 ns | 116.2 ns | **121.1 ns** | 7.63 MB | **119.7 ns** | 1.47x | 15.26 MB |
-| **PGM-Index** | 4.78 ms | **115.5 ns** | **107.2 ns** | 146.7 ns | 330.6 KB | 123.1 ns | **1.55x** | 7.96 MB |
-| **Multilevel PGM** | 4.61 ms | 149.7 ns | 141.7 ns | 206.1 ns | 274.5 KB | 165.8 ns | 1.19x | 7.90 MB |
+`Eytzinger` (`165.8 ns`) and `PGM-Index` (`168.2 ns`) perform closely on clustered spatial keys.
 
 ---
 
-## Objective Architectural Findings
+### 5. SOSD Wikipedia Timestamps Profile (`wiki`, $\epsilon = 32$)
 
-1. **No Universal Winner**:
-   - **`PGM-Index`** is fastest on smooth, continuous, or moderately clustered distributions (Time-Series, Uniform, Lognormal, OSM), delivering up to **2.09x speedup** over `BTreeMap` with low metadata ($3.1\text{ KB} - 192\text{ KB}$).
-   - **`BTreeMap`** wins decisively on irregular, heavily fragmented, or extreme Pareto power-law distributions (Books: **2.87x faster than PGM**; Wiki-TS: **1.35x faster**), because localized pointer trees handle discontinuities and duplicates better than piecewise linear slopes.
-   - **`EytzingerSearch`** provides the most consistent overall performance across all suites (average **119.7 ns**, outperforming PGM's 123.1 ns average) and the fastest predecessor search (`lower_bound`: 121.1 ns), without any sensitivity to key distribution shape.
-   - **`Flat slice::binary_search`** remains the best choice when build time (0.00 ms) and index memory (0.00 KB) are constrained, lagging only $\sim 6\text{ ns}$ behind PGM overall.
-2. **Memory Footprint Reality**:
-   - PGM's metadata savings are dramatic ($330\text{ KB}$ vs $45.8\text{ MB}$), but since the raw sorted slice ($7.63\text{ MB}$) must be retained, the effective end-to-end memory reduction is **$\approx 5.7\text{x}$**, not 14,000x.
-3. **Multilevel Scaling Limits at $10^6$ Keys**:
-   - At $N = 10^6$, `MultilevelPgmIndex` is slower than single-level `PgmIndex` (165.8 ns vs 123.1 ns). The arithmetic overhead of hierarchical descent does not pay off until datasets exceed $10^7$ keys where single-level segment arrays overflow L3 cache.
+Segments: `PgmIndex = 6,593`, `MultilevelPgmIndex = 6,595`.
+
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 38.51 | 131.1 | 128.9 | 131.9 | 45.776 | 130.6 | 1.00x |
+| Flat Slice | 0.00 | 251.2 | 236.0 | 267.2 | 0.000 | 251.5 | 0.52x |
+| Eytzinger | 5.97 | 185.7 | 166.8 | 169.2 | 7.629 | 173.9 | 0.75x |
+| PGM-Index | 5.51 | 154.5 | 170.0 | 193.3 | 0.188 | 172.6 | 0.76x |
+| Multilevel PGM | 5.93 | 174.7 | 217.3 | 246.2 | 0.149 | 212.7 | 0.61x |
+
+Micro-bursts and duplicate plateaus increase segment count to 6,593, making `BTreeMap` faster (`130.6 ns`) than both `PGM-Index` (`172.6 ns`) and `Eytzinger` (`173.9 ns`).
+
+---
+
+### 6. SOSD Books Profile (`books`, $\epsilon = 16$)
+
+Segments: `PgmIndex = 55,167`, `MultilevelPgmIndex = 57,652`.
+
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 12.46 | 41.7 | 29.6 | 47.8 | 45.776 | 39.7 | 1.00x |
+| Flat Slice | 0.00 | 73.8 | 28.2 | 87.9 | 0.000 | 63.3 | 0.63x |
+| Eytzinger | 6.03 | 79.3 | 37.2 | 101.0 | 7.629 | 72.5 | 0.55x |
+| PGM-Index | 3.53 | 88.4 | 68.6 | 293.6 | 1.500 | 150.2 | 0.26x |
+| Multilevel PGM | 3.89 | 128.4 | 101.6 | 209.8 | 1.320 | 146.6 | 0.27x |
+
+Extreme Pareto steps generate 55,167 segments (`1.500 MiB`), pushing the segment table into L2/L3 cache. `BTreeMap` (`39.7 ns`) and `Flat Slice` (`63.3 ns`) outperform linear models on this distribution.
+
+---
+
+### 7. SOSD Amazon Profile (`amzn`, $\epsilon = 16$)
+
+Segments: `PgmIndex = 2,002`, `MultilevelPgmIndex = 2,004`.
+
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 70.92 | 286.7 | 299.4 | 295.8 | 45.776 | 293.9 | 1.00x |
+| Flat Slice | 0.00 | 201.9 | 196.5 | 188.7 | 0.000 | 195.7 | 1.50x |
+| Eytzinger | 5.41 | 146.0 | 120.9 | 123.5 | 7.629 | 130.1 | 2.26x |
+| PGM-Index | 6.07 | 144.3 | 145.0 | 169.2 | 0.047 | 152.8 | 1.92x |
+| Multilevel PGM | 6.49 | 171.1 | 174.3 | 268.9 | 0.046 | 204.8 | 1.44x |
+
+`Eytzinger` (`130.1 ns`) records the lowest mean total latency on the stepped `amzn` profile, while `PGM-Index` uses `0.047 MiB` of index metadata.
+
+---
+
+## Consolidated 70-Run Grand Summary (All 7 Suites)
+
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap | Total Memory (MiB) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 58.54 | 225.8 | 235.8 | 239.3 | 45.776 | 233.6 | 1.00x | 45.776 |
+| Flat Slice | 0.00 | 188.3 | 176.4 | 189.9 | 0.000 | 184.9 | 1.26x | 7.629 |
+| Eytzinger | 5.79 | 149.8 | 130.7 | 140.9 | 7.629 | 140.5 | 1.66x | 15.259 |
+| PGM-Index | 5.97 | 138.7 | 131.5 | 187.2 | 0.283 | 152.5 | 1.53x | 7.912 |
+| Multilevel PGM | 6.11 | 159.2 | 162.0 | 234.9 | 0.236 | 185.4 | 1.26x | 7.865 |
+
+---
+
+## Zipfian Skewed Query Workloads (10 Runs, `--query-dist zipf --zipf-skew 1.2`)
+
+### Dense Time-Series (`--suite dense --query-dist zipf --zipf-skew 1.2 --runs 10`)
+
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 74.55 | 128.8 | 319.5 | 134.7 | 45.776 | 194.3 | 1.00x |
+| Flat Slice | 0.00 | 106.8 | 183.7 | 97.7 | 0.000 | 129.4 | 1.50x |
+| Eytzinger | 5.78 | 103.2 | 164.6 | 100.4 | 7.629 | 122.7 | 1.58x |
+| PGM-Index | 6.79 | 82.9 | 136.3 | 97.2 | 0.003 | 105.5 | 1.84x |
+| Multilevel PGM | 6.92 | 102.1 | 157.7 | 119.9 | 0.002 | 126.6 | 1.54x |
+
+### SOSD Books (`--suite books --query-dist zipf --zipf-skew 1.2 --runs 10`)
+
+| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs BTreeMap |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BTreeMap | 11.90 | 16.0 | 29.7 | 19.5 | 45.776 | 21.7 | 1.00x |
+| Flat Slice | 0.00 | 48.2 | 28.1 | 46.4 | 0.000 | 40.9 | 0.53x |
+| Eytzinger | 5.82 | 58.1 | 33.8 | 58.5 | 7.629 | 50.1 | 0.43x |
+| PGM-Index | 3.64 | 60.5 | 66.6 | 70.9 | 1.500 | 66.0 | 0.33x |
+| Multilevel PGM | 3.69 | 102.6 | 103.8 | 69.9 | 1.320 | 92.1 | 0.24x |
+
+---
+
+## Batch Ingestion & Zero-Copy `mmap` Measurements
+
+### Batch Ingestion (10 Runs, `1,000,000` Base Keys + `100,000` Sorted Batch Keys, $\epsilon = 16$)
+
+Command: `cargo run --release -- --batch --batch-size 100000` (averaged over 10 consecutive runs).
+
+| Target | Mean Batch Duration (ms) | Mean Throughput (keys/s) | Resulting Segments |
+| :--- | ---: | ---: | ---: |
+| BTreeMap (in-place) | 12.20 | 8,209,514 | N/A |
+| PGM (merge + streaming) | 7.29 | 13,739,277 | 428 |
+| Multilevel PGM (merge) | 7.12 | 14,082,042 | 429 |
+
+### Zero-Copy `mmap` SOSD Loader (`--sosd-file`)
+
+On a `1,000,000`-key linear binary SOSD file (`7.629 MiB` payload + `8 B` header), `MmapKeys::open` + `BorrowedPgmIndex::build(&mapped, 16)` completed in `3.81 ms` (`1` segment) without copying the `u64` array onto the heap.
+
+---
+
+## Objective Findings
+
+1. **No single structure leads across all workloads**: `PGM-Index` leads on smooth/linear distributions (`129.9 ns` on Dense, `105.5 ns` on Zipf Dense), `BTreeMap` leads on heavy-tailed Pareto and bursty distributions (`39.7 ns` on Books, `21.7 ns` on Zipf Books, `130.6 ns` on Wiki-TS), and `Eytzinger` records the lowest 70-run consolidated mean latency (`140.5 ns`).
+2. **Total memory vs. metadata**: `PGM-Index` averages `0.283 MiB` of index metadata vs `45.776 MiB` for `BTreeMap`, but retaining the `7.629 MiB` raw key buffer yields a total resident memory of `7.912 MiB` (`5.79x` smaller than `BTreeMap`).
+3. **Multilevel crossover point**: At $N = 10^6$, `MultilevelPgmIndex` (`185.4 ns`) carries higher descent overhead than single-level `PgmIndex` (`152.5 ns`). Recursive indexing targets larger datasets ($N > 10^7$) where flat segment tables exceed L3 cache capacity.
 
 ---
 
 ## Academic References
 
-- **SOSD Benchmark Suite**:
-  - Marcus, R., Kipf, A., van Renen, A., Tatarakis, M., Sheng, C., & Kraska, T. (2019). *"Benchmarking Learned Indexes"*. Proceedings of the VLDB Endowment (PVLDB) / AIDB.
-  - Paper: [arXiv:1908.07009](https://arxiv.org/abs/1908.07009) · Codebase: [GitHub learnedsystems/SOSD](https://github.com/learnedsystems/SOSD)
-- **PGM-Index Theoretical Formulation**:
-  - Ferragina, P., & Vinciguerra, G. (2020). *"The PGM-index: a fully-dynamic compressed learned index with provable worst-case bounds"*. PVLDB 13(8): 1162–1175.
-  - Paper: [PVLDB PDF](https://www.vldb.org/pvldb/vol13/p1162-ferragina.pdf) · [arXiv:1910.06169](https://arxiv.org/abs/1910.06169)
-- **Eytzinger Layout Formalization**:
-  - Khuong, P.-V., & Morin, P. (2017). *"Array Layouts for Comparison-Based Searching"*. ACM Journal of Experimental Algorithmics (JEA), 22: 1–39.
-  - Paper: [arXiv:1509.05053](https://arxiv.org/abs/1509.05053)
+- **SOSD Benchmark Suite**: Marcus, R., Kipf, A., van Renen, A., Tatarakis, M., Sheng, C., & Kraska, T. (2020). *"SOSD: A Benchmark for Learned Indexes"*. VLDB / [arXiv:1908.07009](https://arxiv.org/abs/1908.07009) · [GitHub learnedsystems/SOSD](https://github.com/learnedsystems/SOSD)
+- **PGM-Index**: Ferragina, P., & Vinciguerra, G. (2020). *"The PGM-index: a fully-dynamic compressed learned index with provable worst-case bounds"*. PVLDB 13(8): 1162–1175 · [PVLDB PDF](https://www.vldb.org/pvldb/vol13/p1162-ferragina.pdf) · [arXiv:1910.06169](https://arxiv.org/abs/1910.06169)
+- **Eytzinger Layout**: Khuong, P.-V., & Morin, P. (2017). *"Array Layouts for Comparison-Based Searching"*. ACM JEA 22: 1–39 · [arXiv:1509.05053](https://arxiv.org/abs/1509.05053)
+- **Bourbon (LSM-Tree Learned Index)**: Dai, Y., Xu, Y., Ganesan, A., Alagappan, R., Kroth, B., Arpaci-Dusseau, A., & Arpaci-Dusseau, R. (2020). *"From WiscKey to Bourbon: A Learned Index for Log-Structured Merge Trees"*. [USENIX OSDI 2020](https://www.usenix.org/conference/osdi20/presentation/dai)
+- **PLEX (Self-Tuning Learned Indexes)**: Stoian, M., Kipf, A., Marcus, R., & Kraska, T. (2021). *"PLEX: Towards Practical Learned Indexing"*. [arXiv:2108.05117](https://arxiv.org/abs/2108.05117)
