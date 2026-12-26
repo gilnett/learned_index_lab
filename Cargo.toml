@@ -10,6 +10,7 @@ repository = "https://github.com/gilnett/learned_index_lab"
 documentation = "https://gilnett.github.io/learned_index_lab/"
 keywords = ["learned-index", "pgm-index", "b-tree", "database", "data-structures"]
 categories = ["data-structures", "database-implementations", "algorithms"]
+exclude = [".github/*", "book/*", "book.toml", "docs/*", "mermaid*.js"]
 
 [lib]
 name = "learned_index_lab"
