@@ -11,7 +11,24 @@ pub fn mean(values: &[f64]) -> f64 {
     }
 }
 
-/// Renders the comparative matrix table with the bottom "Moyenne totale par cible" row.
+/// Formats a memory size stored in KiB as a uniform MiB string (3 decimal places).
+#[inline]
+pub fn format_mib(memory_kib: f64) -> String {
+    format!("{:.3}", memory_kib / 1024.0)
+}
+
+/// Computes the speed ratio `baseline_latency_ns / target_latency_ns`.
+/// Returns `1.0` when `target_latency_ns <= 0.0` or non-finite.
+#[inline]
+pub fn relative_speed(baseline_latency_ns: f64, target_latency_ns: f64) -> f64 {
+    if target_latency_ns > 0.0 && baseline_latency_ns.is_finite() && target_latency_ns.is_finite() {
+        baseline_latency_ns / target_latency_ns
+    } else {
+        1.0
+    }
+}
+
+/// Renders the comparative matrix table and a clean, unit-consistent Markdown summary.
 pub fn print_comparative_table(title: &str, summaries: &[TargetAggregateSummary]) {
     if summaries.is_empty() {
         return;
@@ -21,9 +38,9 @@ pub fn print_comparative_table(title: &str, summaries: &[TargetAggregateSummary]
     println!("   {}", title);
     println!("{}", "=".repeat(110));
 
-    // 1. Column-oriented display (like README comparative table)
+    // 1. Column-oriented display
     let col_w = 18;
-    print!("{:<30}", "| Métrique / Cible");
+    print!("{:<30}", "| Metric / Target");
     for s in summaries {
         print!("| {:^width$} ", s.label, width = col_w);
     }
@@ -35,73 +52,52 @@ pub fn print_comparative_table(title: &str, summaries: &[TargetAggregateSummary]
     }
     println!("|");
 
-    // Build Time
+    // Build Time (ms)
     print!("{:<30}", "| Build Time (ms)");
     for s in summaries {
-        print!("| {:>width$.2} ms ", s.mean_build_ms, width = col_w - 3);
+        print!("| {:>width$.2} ", s.mean_build_ms, width = col_w);
     }
     println!("|");
 
-    // Hit Latency
-    print!("{:<30}", "| Hit Latency (ns/op)");
+    // Hit Latency (ns)
+    print!("{:<30}", "| Hit Latency (ns)");
     for s in summaries {
-        print!("| {:>width$.1} ns ", s.mean_hit_ns, width = col_w - 3);
+        print!("| {:>width$.1} ", s.mean_hit_ns, width = col_w);
     }
     println!("|");
 
-    // Miss Latency
-    print!("{:<30}", "| Miss Latency (ns/op)");
+    // Miss Latency (ns)
+    print!("{:<30}", "| Miss Latency (ns)");
     for s in summaries {
-        print!("| {:>width$.1} ns ", s.mean_miss_ns, width = col_w - 3);
+        print!("| {:>width$.1} ", s.mean_miss_ns, width = col_w);
     }
     println!("|");
 
-    // Lower Bound
-    print!("{:<30}", "| Lower Bound (ns/op)");
+    // Lower Bound Latency (ns)
+    print!("{:<30}", "| Lower Bound (ns)");
     for s in summaries {
-        print!("| {:>width$.1} ns ", s.mean_lb_ns, width = col_w - 3);
+        print!("| {:>width$.1} ", s.mean_lb_ns, width = col_w);
     }
     println!("|");
 
-    // Memory
-    print!("{:<30}", "| Index Memory Overhead");
+    // Index Metadata (MiB)
+    print!("{:<30}", "| Index Metadata (MiB)");
     for s in summaries {
-        let mem_str = if s.mean_memory_kb >= 1024.0 {
-            format!("{:.2} MB", s.mean_memory_kb / 1024.0)
-        } else if s.mean_memory_kb == 0.0 {
-            "0.00 KB".to_string()
-        } else {
-            format!("{:.1} KB", s.mean_memory_kb)
-        };
+        let mem_str = format_mib(s.mean_memory_kb);
         print!("| {:>width$} ", mem_str, width = col_w);
     }
     println!("|");
 
-    // Segments (if any)
+    // Segment Count (if any segmented target is present)
     if summaries.iter().any(|s| s.mean_segments > 0) {
-        print!("{:<30}", "| Nombre de Segments");
+        print!("{:<30}", "| Segment Count");
         for s in summaries {
             let seg_str = if s.mean_segments > 0 {
-                format!("{} segs", s.mean_segments)
+                s.mean_segments.to_string()
             } else {
                 "N/A".to_string()
             };
             print!("| {:>width$} ", seg_str, width = col_w);
-        }
-        println!("|");
-    }
-
-    // Speedup vs first baseline (if multiple targets)
-    if summaries.len() > 1 {
-        let baseline_hit = summaries[0].mean_hit_ns;
-        print!("{:<30}", format!("| Speedup vs {}", summaries[0].label));
-        for s in summaries {
-            let sp = if s.mean_hit_ns > 0.0 {
-                baseline_hit / s.mean_hit_ns
-            } else {
-                1.0
-            };
-            print!("| {:>width$.2}x ", sp, width = col_w - 1);
         }
         println!("|");
     }
@@ -113,42 +109,71 @@ pub fn print_comparative_table(title: &str, summaries: &[TargetAggregateSummary]
     }
     println!("|");
 
-    // Bottom Row: Total Latency Average
-    print!("{:<30}", "| MOYENNE TOTALE PAR CIBLE");
+    // Mean Total Latency (ns)
+    print!("{:<30}", "| Mean Total Latency (ns)");
     for s in summaries {
-        print!(
-            "| {:>width$.1} ns ",
-            s.mean_total_latency_ns,
-            width = col_w - 3
-        );
+        print!("| {:>width$.1} ", s.mean_total_latency_ns, width = col_w);
     }
     println!("|");
+
+    // Speed Ratio vs Baseline (computed on Mean Total Latency)
+    let baseline_total = summaries[0].mean_total_latency_ns;
+    if summaries.len() > 1 {
+        print!("{:<30}", format!("| Speed Ratio vs {}", summaries[0].label));
+        for s in summaries {
+            let sp = relative_speed(baseline_total, s.mean_total_latency_ns);
+            print!("| {:>width$.2}x ", sp, width = col_w - 1);
+        }
+        println!("|");
+    }
     println!("{}\n", "-".repeat(110));
 
-    // 2. Row-oriented Markdown table for report export
-    println!("Format Markdown récapitulatif :");
+    // 2. Row-oriented Markdown table (pure numeric cells, uniform units per column)
+    println!("Markdown Summary:");
     println!(
-        "| Cible / Target | Build Time | Hit Latency | Miss Latency | Lower Bound | Index Memory | Moyenne Totale Latence |"
+        "| Target | Build Time (ms) | Hit Latency (ns) | Miss Latency (ns) | Lower Bound (ns) | Index Metadata (MiB) | Mean Total Latency (ns) | Speed Ratio vs {} |",
+        summaries[0].label
     );
-    println!("| :--- | :--- | :--- | :--- | :--- | :--- | :--- |");
+    println!("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
     for s in summaries {
-        let mem_str = if s.mean_memory_kb >= 1024.0 {
-            format!("{:.2} MB", s.mean_memory_kb / 1024.0)
-        } else if s.mean_memory_kb == 0.0 {
-            "0.00 KB".to_string()
-        } else {
-            format!("{:.1} KB", s.mean_memory_kb)
-        };
+        let mem_str = format_mib(s.mean_memory_kb);
+        let sp = relative_speed(baseline_total, s.mean_total_latency_ns);
         println!(
-            "| **{:<12}** | {:>8.2} ms | {:>9.1} ns | {:>10.1} ns | {:>9.1} ns | {:>12} | **{:>9.1} ns** |",
+            "| {:<14} | {:>15.2} | {:>16.1} | {:>17.1} | {:>16.1} | {:>20} | {:>23.1} | {:>19.2}x |",
             s.label,
             s.mean_build_ms,
             s.mean_hit_ns,
             s.mean_miss_ns,
             s.mean_lb_ns,
             mem_str,
-            s.mean_total_latency_ns
+            s.mean_total_latency_ns,
+            sp
         );
     }
     println!();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_mean_empty_and_values() {
+        assert_eq!(mean(&[]), 0.0);
+        assert!((mean(&[10.0, 20.0, 30.0]) - 20.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_format_mib_uniform_precision() {
+        assert_eq!(format_mib(0.0), "0.000");
+        assert_eq!(format_mib(1024.0), "1.000");
+        assert_eq!(format_mib(3.1), "0.003");
+    }
+
+    #[test]
+    fn test_relative_speed_on_total_latency() {
+        assert!((relative_speed(200.0, 100.0) - 2.0).abs() < 1e-12);
+        assert!((relative_speed(34.9, 100.3) - (34.9 / 100.3)).abs() < 1e-12);
+        assert_eq!(relative_speed(100.0, 0.0), 1.0);
+    }
 }

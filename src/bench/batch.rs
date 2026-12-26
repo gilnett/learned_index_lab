@@ -11,7 +11,7 @@ pub fn run_batch_ingestion_benchmark(n_base: usize, batch_size: usize, epsilon: 
     println!("\n{}", "=".repeat(110));
     println!("   BATCH INGESTION & REBUILD BENCHMARK (SSTable Merge vs BTreeMap Insert)");
     println!(
-        "   Taille de base : {} clés | Batch : {} clés | Epsilon : {}",
+        "   Base size: {} keys | Batch: {} keys | Epsilon: {}",
         n_base, batch_size, epsilon
     );
     println!("{}", "=".repeat(110));
@@ -68,23 +68,23 @@ pub fn run_batch_ingestion_benchmark(n_base: usize, batch_size: usize, epsilon: 
     let ml_throughput = (batch_size as f64) / (ml_merge_ms / 1000.0);
 
     println!(
-        "{:^25} | {:^18} | {:^22} | {:^20}",
-        "Cible", "Durée Batch (ms)", "Débit (clés/sec)", "Segments résultants"
+        "{:^25} | {:^20} | {:^22} | {:^20}",
+        "Target", "Batch Duration (ms)", "Throughput (keys/s)", "Resulting Segments"
     );
     println!("{:-<95}", "");
     println!(
-        "{:<25} | {:>15.2} ms | {:>18.0} ops/s | {:>20}",
+        "{:<25} | {:>20.2} | {:>22.0} | {:>20}",
         "BTreeMap (in-place)", btree_batch_ms, btree_throughput, "N/A"
     );
     println!(
-        "{:<25} | {:>15.2} ms | {:>18.0} ops/s | {:>16} segs",
+        "{:<25} | {:>20.2} | {:>22.0} | {:>20}",
         "PGM (merge + streaming)",
         pgm_merge_ms,
         pgm_throughput,
         pgm_merged.segments.len()
     );
     println!(
-        "{:<25} | {:>15.2} ms | {:>18.0} ops/s | {:>16} segs",
+        "{:<25} | {:>20.2} | {:>22.0} | {:>20}",
         "Multilevel PGM (merge)",
         ml_merge_ms,
         ml_throughput,

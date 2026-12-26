@@ -5,7 +5,7 @@ use crate::bench::dataset::{
     DistributionType, QueryDistribution, Rng, generate_dataset, generate_hit_queries,
     generate_internal_miss_queries,
 };
-use crate::bench::reporting::{mean, print_comparative_table};
+use crate::bench::reporting::{format_mib, mean, print_comparative_table};
 use crate::bench::target::{
     BenchmarkTarget, TargetAggregateSummary, TargetRunMetric, run_isolated_target_benchmark,
 };
@@ -24,7 +24,7 @@ pub fn execute_target_suite(
 ) -> Vec<TargetAggregateSummary> {
     println!("\n{}", "=".repeat(110));
     println!(
-        ">>> SUITE: {} [epsilon = {}, {} tests distincts par cible]",
+        ">>> SUITE: {} [epsilon = {}, {} isolated runs per target]",
         dist.name(),
         epsilon,
         num_runs
@@ -35,13 +35,13 @@ pub fn execute_target_suite(
 
     for &target in targets {
         println!(
-            "\n--- CIBLE : {:<15} ({} RUNS ISOLÉS) ---",
+            "\n--- TARGET: {:<15} ({} ISOLATED RUNS) ---",
             target.name(),
             num_runs
         );
         println!(
-            "{:>5} | {:>14} | {:>14} | {:>14} | {:>14} | {:>14}",
-            "Run", "Build (ms)", "Hit (ns/op)", "Miss (ns/op)", "Lower Bound", "Mémoire"
+            "{:>5} | {:>14} | {:>14} | {:>14} | {:>16} | {:>14}",
+            "Run", "Build (ms)", "Hit (ns)", "Miss (ns)", "Lower Bound (ns)", "Memory (MiB)"
         );
         println!("{}", "-".repeat(95));
 
@@ -64,19 +64,11 @@ pub fn execute_target_suite(
                 epsilon,
             );
 
-            let mem_str = if m.memory_kb >= 1024.0 {
-                format!("{:.2} MB", m.memory_kb / 1024.0)
-            } else if m.memory_kb == 0.0 {
-                "0.00 KB".to_string()
-            } else {
-                format!("{:.1} KB", m.memory_kb)
-            };
-
-            let lb_str = format!("{:.1} ns", m.lower_bound_ns);
+            let mem_str = format_mib(m.memory_kb);
 
             println!(
-                "#{:02}  | {:>11.2} ms | {:>11.1} ns | {:>11.1} ns | {:>14} | {:>14}",
-                run, m.build_ms, m.hit_ns, m.miss_ns, lb_str, mem_str
+                "#{:02}  | {:>14.2} | {:>14.1} | {:>14.1} | {:>16.1} | {:>14}",
+                run, m.build_ms, m.hit_ns, m.miss_ns, m.lower_bound_ns, mem_str
             );
 
             runs_data.push(m);
@@ -101,18 +93,12 @@ pub fn execute_target_suite(
         let segments_mean = runs_data.first().map(|r| r.segments).unwrap_or(0);
         let mean_total_lat = (mean_hit + mean_miss + mean_lb) / 3.0;
 
-        let mem_summary_str = if mean_mem >= 1024.0 {
-            format!("{:.2} MB", mean_mem / 1024.0)
-        } else if mean_mem == 0.0 {
-            "0.00 KB".to_string()
-        } else {
-            format!("{:.1} KB", mean_mem)
-        };
+        let mem_summary_str = format_mib(mean_mem);
 
         println!("{}", "-".repeat(95));
         println!(
-            "{:>5} | {:>11.2} ms | {:>11.1} ns | {:>11.1} ns | {:>11.1} ns | {:>14}",
-            "MOY.", mean_build, mean_hit, mean_miss, mean_lb, mem_summary_str
+            "{:>5} | {:>14.2} | {:>14.1} | {:>14.1} | {:>16.1} | {:>14}",
+            "MEAN", mean_build, mean_hit, mean_miss, mean_lb, mem_summary_str
         );
 
         summaries.push(TargetAggregateSummary {

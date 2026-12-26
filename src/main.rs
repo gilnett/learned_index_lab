@@ -45,7 +45,7 @@ fn main() {
     println!("{}", "=".repeat(110));
     println!("   LEARNED INDEX BENCHMARK HARNESS : STATISTICAL MULTI-TARGET SUITE");
     println!(
-        "   Cibles actives : {:?} | Runs par cible : {} | Éléments : {} | Requêtes : {}",
+        "   Active targets: {:?} | Runs per target: {} | Keys: {} | Queries: {}",
         config
             .selected_targets
             .iter()
@@ -76,7 +76,7 @@ fn main() {
     if all_suite_summaries.len() > 1 {
         println!("\n{}", "=".repeat(110));
         println!(
-            "   SYNTHÈSE GLOBALE TOUS SCÉNARIOS CONFONDUS (MOYENNE TOTALE PAR CIBLE SUR {} TESTS)",
+            "   GLOBAL SUMMARY ACROSS ALL SCENARIOS (MEAN PER TARGET OVER {} RUNS)",
             config.num_runs * all_suite_summaries.len()
         );
         println!("{}", "=".repeat(110));
@@ -131,7 +131,7 @@ fn main() {
 
         print_comparative_table(
             &format!(
-                "SYNTHÈSE MULTI-SCÉNARIOS (MOYENNE TOTALE PAR CIBLE SUR {} TESTS)",
+                "MULTI-SCENARIO SUMMARY (MEAN PER TARGET OVER {} RUNS)",
                 config.num_runs * all_suite_summaries.len()
             ),
             &consolidated_summaries,
