@@ -8,15 +8,15 @@ This page documents two complementary mechanisms introduced in `v0.5.0` to impro
 
 On x86_64 and AArch64 processors, L1 data cache lines are `64` bytes wide (`8` contiguous `u64` keys). `PgmIndex::build_cache_aligned` and `MultilevelPgmIndex::build_cache_aligned` compute:
 
-$$\epsilon = \frac{\text{CACHE\_LINE\_BYTES}}{\text{sizeof}(\text{u64})} = \frac{64}{8} = 8$$
+\\[\epsilon = \frac{\text{CACHE\_LINE\_BYTES}}{\text{sizeof}(\text{u64})} = \frac{64}{8} = 8\\]
 
-This bounds the nominal error span $2\epsilon = 16$ keys to `128` bytes (`2` cache lines when aligned, or `3` cache lines at worst when unaligned across a 64-byte boundary for $2\epsilon + 1 = 17$ keys = `136` bytes).
+This bounds the nominal error span \\(2\epsilon = 16\\) keys to `128` bytes (`2` cache lines when aligned, or `3` cache lines at worst when unaligned across a 64-byte boundary for \\(2\epsilon + 1 = 17\\) keys = `136` bytes).
 
 ---
 
 ## 2. SIMD & Branchless Local Corridor Search (`src/search.rs`)
 
-After predicting the approximate position $\hat{y} = \text{round}(\text{intercept} + \text{slope} \cdot (x - k_0))$, the index verifies the bounded slice `data[low..=high]` (clamped using `saturating_sub` and `saturating_add` to prevent `isize` overflow on extreme key deltas):
+After predicting the approximate position \\(\hat{y} = \text{round}(\text{intercept} + \text{slope} \cdot (x - k\_0))\\), the index verifies the bounded slice `data[low..=high]` (clamped using `saturating_sub` and `saturating_add` to prevent `isize` overflow on extreme key deltas):
 
 | Architecture / Window Length | Dispatch Path | Key Comparison Primitive |
 | :--- | :--- | :--- |
@@ -32,10 +32,10 @@ AVX2 provides signed 64-bit comparison (`_mm256_cmpgt_epi64`) rather than unsign
 
 ## 3. Adaptive Local Epsilon Auto-Tuning (`AdaptivePgmIndex`, PLEX Principles)
 
-A single global $\epsilon$ applies the same error corridor to both flat linear regions and high-curvature regions. Following the self-tuning ideas of PLEX (Stoian et al., 2021), `AdaptivePgmIndex` stores a per-segment `epsilon: u16` inside `AdaptiveSegment`:
+A single global \\(\epsilon\\) applies the same error corridor to both flat linear regions and high-curvature regions. Following the self-tuning ideas of PLEX (Stoian et al., 2021), `AdaptivePgmIndex` stores a per-segment `epsilon: u16` inside `AdaptiveSegment`:
 
 - **Configuration validation (`AdaptiveConfig`)**: rejects `min_epsilon == 0`, `min_epsilon > max_epsilon`, and non-finite or negative `curvature_threshold` with explicit `AdaptiveError` variants.
-- **Curvature adaptation**: when a segment closes, the builder evaluates normalized slope variation between adjacent segments and segment span. Regions with high slope variation widen $\epsilon$ toward `max_epsilon` to restrain segment growth; long smooth regions tighten $\epsilon$ toward `min_epsilon`.
+- **Curvature adaptation**: when a segment closes, the builder evaluates normalized slope variation between adjacent segments and segment span. Regions with high slope variation widen \\(\epsilon\\) toward `max_epsilon` to restrain segment growth; long smooth regions tighten \\(\epsilon\\) toward `min_epsilon`.
 - **Optional memory budget (`memory_budget_bytes`)**: when configured, the builder increases the effective floor epsilon in bounded geometric steps until metadata fits within the budget or reaches `max_epsilon`.
 - **Inspection**: `AdaptivePgmIndex::pareto_report()` returns a `ParetoReport` containing `num_keys`, `num_segments`, `metadata_bytes`, `min_epsilon_used`, `max_epsilon_used`, and `mean_epsilon`.
 

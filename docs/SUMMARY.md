@@ -37,6 +37,11 @@
 
 # Historical Archives
 
+- [v0.4.2 Archive](history/README_v0.4.2.md)
+- [v0.4.1 Archive](history/README_v0.4.1.md)
+- [v0.4.0 Archive](history/README_v0.4.0.md)
 - [v0.3.1 Archive](history/README_v0.3.1.md)
+- [v0.3.0 Archive](history/README_v0.3.0.md)
+- [v0.2.1 Archive](history/README_v0.2.1.md)
 - [v0.2.0 Archive](history/README_v0.2.0.md)
 - [v0.1.1 Archive](history/README_v0.1.1.md)

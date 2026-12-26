@@ -39,7 +39,7 @@ fn build_indexes(keys: Vec<u64>) {
 
 ## 2. Exact Point Lookup (`find`)
 
-`find` locates the exact index of a target key in $O(\log S + \varepsilon)$ time. If duplicates exist, it returns an arbitrary matching position.
+`find` locates the exact index of a target key in \\(O(\log S + \varepsilon)\\) time. If duplicates exist, it returns an arbitrary matching position.
 
 ```rust
 use learned_index_lab::PgmIndex;

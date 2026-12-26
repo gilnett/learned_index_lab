@@ -12,7 +12,7 @@ This recipe demonstrates the **double-buffering compaction pattern**: readers co
 sequenceDiagram
     autonumber
     participant Reader as Query Thread
-    participant SSTable as Active Generation (RwLock<Arc<PgmIndex>>)
+    participant SSTable as Active Generation (RwLock#lt;Arc#lt;PgmIndex#gt;#gt;)
     participant Compactor as Background Compaction Worker
 
     Reader->>SSTable: Read query (find / lower_bound / range)
@@ -96,4 +96,4 @@ impl LsmSstableEngine {
 
 1. **Zero Reader Downtime**: Active lookups are never blocked by the CPU-intensive 2-way merge or segment construction.
 2. **Deterministic Memory Footprint**: The previous generation is freed automatically as soon as existing readers drop their cloned `Arc` references.
-3. **Throughput**: Single-pass streaming PLA runs in $O(N + M)$ time; see [Statistical Benchmarks](../benchmarks/statistical_benchmarks.md) for measured 10-run batch merge durations and throughput.
+3. **Throughput**: Single-pass streaming PLA runs in \\(O(N + M)\\) time; see [Statistical Benchmarks](../benchmarks/statistical_benchmarks.md) for measured 10-run batch merge durations and throughput.

@@ -4,18 +4,18 @@ Welcome to the **Learned Index Lab** documentation portal — a zero-dependency 
 
 ## Core Structures (v0.5.0)
 
-- **`PgmIndex`**: Single-pass optimal streaming Piecewise Linear Approximation (PLA) with strict $\epsilon$ error bounds and SIMD/branchless local search.
-- **`MultilevelPgmIndex`**: Hierarchical recursive PGM index reducing lookup complexity to $O(h \cdot \log \epsilon)$ for large-scale datasets.
+- **`PgmIndex`**: Single-pass optimal streaming Piecewise Linear Approximation (PLA) with strict \\(\epsilon\\) error bounds and SIMD/branchless local search.
+- **`MultilevelPgmIndex`**: Hierarchical recursive PGM index reducing lookup complexity to \\(O(h \cdot \log \epsilon)\\) for large-scale datasets.
 - **`EytzingerSearch`**: Cache-conscious breadth-first binary search layout without approximation error.
 - **`MmapKeys` & `BorrowedPgmIndex`**: Zero-copy OS memory-mapped SOSD binary dataset loader and borrowed index view.
-- **`AdaptivePgmIndex`**: Curvature-driven local $\epsilon$ tuning (PLEX principles) with optional memory budget enforcement.
+- **`AdaptivePgmIndex`**: Curvature-driven local \\(\epsilon\\) tuning (PLEX principles) with optional memory budget enforcement.
 - **`SstableBlockIndex` & `ColumnarBlockIndex`**: Versioned CRC32 zero-copy SSTable block index codec (Bourbon model) and columnar block zone maps.
 - **`ConcurrentPgmIndex`**: Concurrent read-write hierarchy combining immutable `MultilevelPgmIndex` snapshots with a double-buffered LSM write buffer and tombstones.
 
 ## Documentation Map
 
 - **[Architecture & Production](./architecture/code_architecture_and_memory_layout.md)**: Internal Rust memory layout, cache-line alignment, and production deployment patterns.
-- **[Theoretical Foundations](./theory/README.md)**: Mathematical foundations of CDF approximation, streaming PLA, SIMD/adaptive tuning, error corridors, and $\epsilon$ sizing.
+- **[Theoretical Foundations](./theory/README.md)**: Mathematical foundations of CDF approximation, streaming PLA, SIMD/adaptive tuning, error corridors, and \\(\epsilon\\) sizing.
 - **[Integration Cookbook](./cookbook/README.md)**: Practical production recipes for point/range queries, concurrent reads, LSM SSTables, zone maps, and v0.5.0 storage modules.
 - **[Statistical Benchmarks](./benchmarks/statistical_benchmarks.md)**: Reproducible 10-run latency, memory, Zipfian, batch ingestion, and `mmap` comparisons.
 - **[Historical Archives](./history/README_v0.3.1.md)**: Frozen snapshots of previous major release READMEs.

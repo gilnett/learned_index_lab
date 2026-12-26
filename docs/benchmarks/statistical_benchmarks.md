@@ -5,7 +5,7 @@ This document presents reproducible 10-run statistical results across 5 search p
 2. `Flat slice::binary_search`: In-situ contiguous sorted slice binary search.
 3. `EytzingerSearch`: 1-based complete binary tree array layout with branchless traversal.
 4. `PgmIndex`: Piecewise Geometric Model learned index with SIMD/branchless local corridor search.
-5. `MultilevelPgmIndex`: Hierarchical recursive PGM-Index with $O(h \cdot \log \epsilon)$ descent.
+5. `MultilevelPgmIndex`: Hierarchical recursive PGM-Index with \\(O(h \cdot \log \epsilon)\\) descent.
 
 ---
 
@@ -13,10 +13,10 @@ This document presents reproducible 10-run statistical results across 5 search p
 
 - **Hardware & Build**: x86_64 Windows, Rust `--release` mode (AVX2 runtime dispatch active for `PgmIndex` and `MultilevelPgmIndex`).
 - **Dataset Size**: `1,000,000` keys (`u64`, `7.629 MiB` raw contiguous buffer).
-- **Queries**: `100,000` lookups per run (`50%` hits, `50%` internal misses within $[k_0, k_{N-1}]$).
+- **Queries**: `100,000` lookups per run (`50%` hits, `50%` internal misses within \\([k\_0, k\_{N-1}]\\)).
 - **Workload Distributions (7 suites)**:
-  - Synthetic profiles: Dense Sequential Time-Series ($\epsilon = 32$), Uniform Sparse Random ($\epsilon = 16$), Heavy-Tailed Lognormal ($\epsilon = 16$).
-  - SOSD-inspired synthetic profiles (`src/bench/dataset.rs`): OpenStreetMap Cell IDs (`osm`, $\epsilon = 16$), Wikipedia Timestamps (`wiki`, $\epsilon = 32$), Book ISBNs (`books`, $\epsilon = 16$), Amazon Book Sales (`amzn`, $\epsilon = 16$). External binary SOSD files are supported via `--sosd-file <PATH>` (`MmapKeys`).
+  - Synthetic profiles: Dense Sequential Time-Series (\\(\epsilon = 32\\)), Uniform Sparse Random (\\(\epsilon = 16\\)), Heavy-Tailed Lognormal (\\(\epsilon = 16\\)).
+  - SOSD-inspired synthetic profiles (`src/bench/dataset.rs`): OpenStreetMap Cell IDs (`osm`, \\(\epsilon = 16\\)), Wikipedia Timestamps (`wiki`, \\(\epsilon = 32\\)), Book ISBNs (`books`, \\(\epsilon = 16\\)), Amazon Book Sales (`amzn`, \\(\epsilon = 16\\)). External binary SOSD files are supported via `--sosd-file <PATH>` (`MmapKeys`).
 - **Repetitions**: `10` isolated runs per target per suite (`70` independent runs per target overall).
 - **Cache Isolation**: `32 MiB` cache eviction barrier (`clear_cpu_cache()`) executed before each build and lookup phase.
 - **Speed Ratio Definition**: `BTreeMap Mean Total Latency / Target Mean Total Latency`.
@@ -32,9 +32,9 @@ All memory values are reported in IEC `MiB` (`1 MiB = 1,048,576 bytes`) with 3 d
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | Flat Slice | 7.629 | 0.000 | 0.000 | 7.629 | 7.629 | Read-only |
 | Eytzinger | 7.629 | 7.629 | 7.629 | 15.259 | 15.259 | Read-only (rebuild) |
-| PgmIndex | 7.629 | 0.003 | 1.500 | 7.632 | 9.129 | Batch merge $O(N + M)$ |
-| MultilevelPgmIndex | 7.629 | 0.002 | 1.320 | 7.631 | 8.949 | Batch merge $O(N + M)$ |
-| BTreeMap | 0.000 | 45.776 | 45.776 | 45.776 | 45.776 | Dynamic in-place $O(\log N)$ |
+| PgmIndex | 7.629 | 0.003 | 1.500 | 7.632 | 9.129 | Batch merge \\(O(N + M)\\) |
+| MultilevelPgmIndex | 7.629 | 0.002 | 1.320 | 7.631 | 8.949 | Batch merge \\(O(N + M)\\) |
+| BTreeMap | 0.000 | 45.776 | 45.776 | 45.776 | 45.776 | Dynamic in-place \\(O(\log N)\\) |
 
 `BTreeMap` embeds keys directly inside heap-allocated B-Tree nodes (`45.776 MiB` total). `PgmIndex` and `MultilevelPgmIndex` index an external or owned sorted slice (`7.629 MiB`), so total resident memory is `7.629 MiB` plus metadata.
 
@@ -42,7 +42,7 @@ All memory values are reported in IEC `MiB` (`1 MiB = 1,048,576 bytes`) with 3 d
 
 ## Detailed Results by Distribution (10 Runs per Target)
 
-### 1. Dense Sequential Time-Series ($\epsilon = 32$)
+### 1. Dense Sequential Time-Series (ε = 32)
 
 Segments: `PgmIndex = 93`, `MultilevelPgmIndex = 94`.
 
@@ -58,7 +58,7 @@ The nearly linear CDF fits into 93 segments (`0.003 MiB`), keeping the segment a
 
 ---
 
-### 2. Uniform Sparse Random Keys ($\epsilon = 16$)
+### 2. Uniform Sparse Random Keys (ε = 16)
 
 Segments: `PgmIndex = 1,416`, `MultilevelPgmIndex = 1,417`.
 
@@ -74,7 +74,7 @@ Segments: `PgmIndex = 1,416`, `MultilevelPgmIndex = 1,417`.
 
 ---
 
-### 3. Heavy-Tailed Lognormal Distribution ($\epsilon = 16$)
+### 3. Heavy-Tailed Lognormal Distribution (ε = 16)
 
 Segments: `PgmIndex = 475`, `MultilevelPgmIndex = 478`.
 
@@ -90,7 +90,7 @@ Streaming PLA compresses the lognormal curve into 475 segments (`0.012 MiB`). `E
 
 ---
 
-### 4. SOSD OpenStreetMap Profile (`osm`, $\epsilon = 16$)
+### 4. SOSD OpenStreetMap Profile (`osm`, ε = 16)
 
 Segments: `PgmIndex = 4,145`, `MultilevelPgmIndex = 4,151`.
 
@@ -106,7 +106,7 @@ Segments: `PgmIndex = 4,145`, `MultilevelPgmIndex = 4,151`.
 
 ---
 
-### 5. SOSD Wikipedia Timestamps Profile (`wiki`, $\epsilon = 32$)
+### 5. SOSD Wikipedia Timestamps Profile (`wiki`, ε = 32)
 
 Segments: `PgmIndex = 6,593`, `MultilevelPgmIndex = 6,595`.
 
@@ -122,7 +122,7 @@ Micro-bursts and duplicate plateaus increase segment count to 6,593, making `BTr
 
 ---
 
-### 6. SOSD Books Profile (`books`, $\epsilon = 16$)
+### 6. SOSD Books Profile (`books`, ε = 16)
 
 Segments: `PgmIndex = 55,167`, `MultilevelPgmIndex = 57,652`.
 
@@ -138,7 +138,7 @@ Extreme Pareto steps generate 55,167 segments (`1.500 MiB`), pushing the segment
 
 ---
 
-### 7. SOSD Amazon Profile (`amzn`, $\epsilon = 16$)
+### 7. SOSD Amazon Profile (`amzn`, ε = 16)
 
 Segments: `PgmIndex = 2,002`, `MultilevelPgmIndex = 2,004`.
 
@@ -192,7 +192,7 @@ Segments: `PgmIndex = 2,002`, `MultilevelPgmIndex = 2,004`.
 
 ## Batch Ingestion & Zero-Copy `mmap` Measurements
 
-### Batch Ingestion (10 Runs, `1,000,000` Base Keys + `100,000` Sorted Batch Keys, $\epsilon = 16$)
+### Batch Ingestion (10 Runs, `1,000,000` Base Keys + `100,000` Sorted Batch Keys, ε = 16)
 
 Command: `cargo run --release -- --batch --batch-size 100000` (averaged over 10 consecutive runs).
 
@@ -212,7 +212,7 @@ On a `1,000,000`-key linear binary SOSD file (`7.629 MiB` payload + `8 B` header
 
 1. **No single structure leads across all workloads**: `PGM-Index` leads on smooth/linear distributions (`129.9 ns` on Dense, `105.5 ns` on Zipf Dense), `BTreeMap` leads on heavy-tailed Pareto and bursty distributions (`39.7 ns` on Books, `21.7 ns` on Zipf Books, `130.6 ns` on Wiki-TS), and `Eytzinger` records the lowest 70-run consolidated mean latency (`140.5 ns`).
 2. **Total memory vs. metadata**: `PGM-Index` averages `0.283 MiB` of index metadata vs `45.776 MiB` for `BTreeMap`, but retaining the `7.629 MiB` raw key buffer yields a total resident memory of `7.912 MiB` (`5.79x` smaller than `BTreeMap`).
-3. **Multilevel crossover point**: At $N = 10^6$, `MultilevelPgmIndex` (`185.4 ns`) carries higher descent overhead than single-level `PgmIndex` (`152.5 ns`). Recursive indexing targets larger datasets ($N > 10^7$) where flat segment tables exceed L3 cache capacity.
+3. **Multilevel crossover point**: At \\(N = 10^6\\), `MultilevelPgmIndex` (`185.4 ns`) carries higher descent overhead than single-level `PgmIndex` (`152.5 ns`). Recursive indexing targets larger datasets (\\(N > 10^7\\)) where flat segment tables exceed L3 cache capacity.
 
 ---
 
