@@ -50,6 +50,8 @@ pub fn print_help() {
     println!("    cargo run --release");
     println!("    cargo run --release -- --target multilevel,pgm");
     println!("    cargo run --release -- --suite sosd --target pgm,multilevel");
+    println!("    cargo run --release -- --suite dense --query-dist zipf --zipf-skew 1.2");
+    println!("    cargo run --release -- --sosd-file path/to/osm_cellids.bin");
     println!("    cargo run --release -- --batch --batch-size 100000");
 }
 
