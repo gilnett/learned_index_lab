@@ -11,7 +11,7 @@ The **Eytzinger layout** (also known as breadth-first or level-order array layou
 ### Microarchitectural Advantages
 1. **Cache Locality**: The top levels of the search tree (which are accessed on every single query) reside permanently in CPU L1/L2 cache lines.
 2. **Branchless Traversal**: Traversal uses arithmetic index advancement:
-   $$k = 2k + (\text{target} > \text{tree}[k])$$
+   \\[k = 2k + (\text{target} > \text{tree}[k])\\]
    This compiles into conditional move instructions (`cmov`), completely eliminating branch misprediction stalls.
 
 ---

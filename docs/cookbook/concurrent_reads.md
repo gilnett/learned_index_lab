@@ -8,7 +8,7 @@ This recipe demonstrates how to leverage the immutable memory layout of learned 
 
 Both `PgmIndex` and `MultilevelPgmIndex` are strictly immutable once built. They implement `Send` and `Sync`:
 
-- **Zero Synchronization Overhead**: Readers perform arithmetic evaluation ($y = ax + b$) and contiguous binary searches without taking locks or incrementing atomic counters.
+- **Zero Synchronization Overhead**: Readers perform arithmetic evaluation (\\(y = ax + b\\)) and contiguous binary searches without taking locks or incrementing atomic counters.
 - **Cache-Line Sharing**: Segment headers and data slices are read-only; multiple CPU cores can cache the same cache lines in their L1/L2 caches simultaneously without false-sharing penalties.
 
 ---

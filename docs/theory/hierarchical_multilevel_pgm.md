@@ -2,20 +2,20 @@
 
 ## Theoretical Foundation
 
-In a single-level `PgmIndex`, locating the responsible segment for a query key requires a binary search across the $S$ segment headers, taking $O(\log S)$ comparisons. While $S \ll N$ on smooth distributions, the segment array can grow large when dataset size exceeds tens of millions ($N > 10^7$).
+In a single-level `PgmIndex`, locating the responsible segment for a query key requires a binary search across the \\(S\\) segment headers, taking \\(O(\log S)\\) comparisons. While \\(S \ll N\\) on smooth distributions, the segment array can grow large when dataset size exceeds tens of millions (\\(N > 10^7\\)).
 
 The Hierarchical Multilevel PGM-Index (Ferragina & Vinciguerra, PVLDB 2020) eliminates flat binary search across segments by recursively constructing PGM index layers over the start keys of lower levels:
 
-1. **Level 0 (Base Layer)**: Directly indexes the $N$ raw sorted data keys using base error tolerance ε₀, producing $S_0$ linear segments.
-2. **Recursive Upper Levels**: For level $i \ge 1$, an upper PGM index is constructed over the $S_{i-1}$ segment start keys of level $i-1$ using recursive tolerance ε_rec.
-3. **Root Level**: Construction terminates when the top level contains $\le 2 \cdot \varepsilon_{\text{rec}}$ segments, which fit in a single CPU cache line.
+1. **Level 0 (Base Layer)**: Directly indexes the \\(N\\) raw sorted data keys using base error tolerance ε₀, producing \\(S\_0\\) linear segments.
+2. **Recursive Upper Levels**: For level \\(i \ge 1\\), an upper PGM index is constructed over the \\(S\_{i-1}\\) segment start keys of level \\(i-1\\) using recursive tolerance ε_rec.
+3. **Root Level**: Construction terminates when the top level contains \\(\le 2 \cdot \varepsilon\_{\text{rec}}\\) segments, which fit in a single CPU cache line.
 
 ---
 
 ## Complexity & Deterministic Guarantees
 
-* **Tree Height**: $h \approx \lceil \log_{2\varepsilon_{\text{rec}}} S_0 \rceil$.
-* **Query Time**: $O(h \cdot \log \varepsilon_{\text{rec}} + \log \varepsilon_0)$, replacing global binary search over segments with top-down arithmetic projections.
+* **Tree Height**: \\(h \approx \lceil \log\_{2\varepsilon\_{\text{rec}}} S\_0 \rceil\\).
+* **Query Time**: \\(O(h \cdot \log \varepsilon\_{\text{rec}} + \log \varepsilon\_0)\\), replacing global binary search over segments with top-down arithmetic projections.
 * **Deterministic Bounds**: Every descent step stays within `[pos - ε_rec, pos + ε_rec]`, ensuring intermediate lookups remain tightly bounded.
 
 ---

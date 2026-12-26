@@ -9,13 +9,14 @@ This directory contains self-contained, production-tested integration patterns a
 All learned index structures in this lab adhere to four foundational constraints:
 
 1. **Pre-Sorted Input**: Vectors passed to constructors must be sorted in non-decreasing order (`data[i] <= data[i + 1]`).
-2. **Deterministic Error Bounds**: Every key's predicted position is strictly bounded by $\pm \varepsilon$ around the true index.
+2. **Deterministic Error Bounds**: Every key's predicted position is strictly bounded by \\(\pm \varepsilon\\) around the true index.
 3. **Zero Pointer Indirection**: Segments and data arrays are contiguous memory buffers with zero runtime heap allocations during queries.
 4. **Thread-Safe Read Concurrency**: All index structures implement `Send` and `Sync`, allowing multi-threaded read sharing via `Arc`.
 
 ```mermaid
+%%{init: {'flowchart': {'subGraphTitleMargin': {'top': 10, 'bottom': 15}}}}%%
 flowchart TD
-    subgraph Storage["Storage Engine / Compaction Pipeline"]
+    subgraph Storage["Storage / Compaction Pipeline"]
         Raw["Sorted Data Array (u64)"] --> PLA["Streaming PLA (Single-Pass)"]
         PLA --> Segments["Contiguous Linear Segments"]
     end
