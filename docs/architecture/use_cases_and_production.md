@@ -9,9 +9,9 @@ This document details practical integration patterns, performance trade-offs, an
 | Workload Characteristic | Candidate Structure | Rationale |
 | :--- | :--- | :--- |
 | Frequent in-place mutations / OLTP | `BTreeMap` / B+Tree | Supports dynamic concurrent writes, page splits, and transaction management directly in place. |
-| Immutable / Read-heavy sorted datasets ($N \le 10^7$) | `PgmIndex` / `BorrowedPgmIndex` | Fits SSTables in LSM engines, Parquet columnar row groups, and memory-mapped static lookup tables. |
-| Large datasets ($N > 10^7$) where segments exceed L3 | `MultilevelPgmIndex` | Recursive PGM tree provides $O(h \cdot \log \epsilon)$ lookup without binary searching large segment arrays. |
-| Mixed curvature with explicit memory budget | `AdaptivePgmIndex` | Tunes local $\epsilon$ per segment based on slope variation and optional `memory_budget_bytes`. |
+| Immutable / Read-heavy sorted datasets (\\(N \le 10^7\\)) | `PgmIndex` / `BorrowedPgmIndex` | Fits SSTables in LSM engines, Parquet columnar row groups, and memory-mapped static lookup tables. |
+| Large datasets (\\(N > 10^7\\)) where segments exceed L3 | `MultilevelPgmIndex` | Recursive PGM tree provides \\(O(h \cdot \log \epsilon)\\) lookup without binary searching large segment arrays. |
+| Mixed curvature with explicit memory budget | `AdaptivePgmIndex` | Tunes local \\(\epsilon\\) per segment based on slope variation and optional `memory_budget_bytes`. |
 | Concurrent reads with buffered inserts and deletes | `ConcurrentPgmIndex` | Combines immutable `MultilevelPgmIndex` snapshots with a double-buffered LSM write buffer and tombstones. |
 | Irregular distributions / heavy Pareto skew | `BTreeMap` / `EytzingerSearch` | Localized tree node caching and branchless binary search avoid segment count growth on step discontinuities. |
 | Serialized SSTable block metadata | `SstableBlockIndex` / `ColumnarBlockIndex` | Versioned CRC32 zero-copy binary index and sparse block zone-map pruning. |

@@ -24,8 +24,8 @@ This document provides a comparative analysis of the primary learned and classic
 ### Classical B+Tree (`std::collections::BTreeMap`)
 * **Core Philosophy**: Partition keys into fixed-size node pages connected by pointers. Rust's standard library implementation packs up to 11 keys and 12 children per internal node to optimize L1/L2 cache-line filling.
 * **Hardware Profile**: Sequential node traversal across heap pages induces repeated pointer dereferences and cache misses when the tree exceeds the CPU cache hierarchy.
-* **Key Advantage**: Distribution-agnostic robustness. Delivers predictable $O(\log N)$ performance regardless of non-linear plateaus, extreme Pareto skew, or adversarial patterns. Unmatched support for concurrent writes via page-level latch crabbing.
-* **Primary Bottleneck**: Index metadata footprint ($15\%\text{–}30\%$ of total storage) and lack of arithmetic rank interpolation.
+* **Key Advantage**: Distribution-agnostic robustness. Delivers predictable \\(O(\log N)\\) performance regardless of non-linear plateaus, extreme Pareto skew, or adversarial patterns. Unmatched support for concurrent writes via page-level latch crabbing.
+* **Primary Bottleneck**: Index metadata footprint (\\(15\%\text{–}30\%\\) of total storage) and lack of arithmetic rank interpolation.
 
 ### RMI (Recursive Model Index)
 * **Core Philosophy**: A directed acyclic graph of models organized in layers (typically 2 to 3 stages). The root model maps an input key to a child model in layer 1, which progressively narrows the prediction corridor until the leaf model estimates the exact array offset.
@@ -34,10 +34,10 @@ This document provides a comparative analysis of the primary learned and classic
 * **Primary Bottleneck**: Non-deterministic worst-case bounds. If an irregular key cluster diverges from the regression, the local search window can expand significantly, degrading to linear scan or wide binary search. High training overhead and lack of in-place mutation.
 
 ### RadixSpline
-* **Core Philosophy**: Fits a greedy linear spline with error bound $\varepsilon$ during a single sequential scan, and layers a direct radix lookup table indexing the top $r$ bits of spline segment keys.
-* **Hardware Profile**: The top radix lookup operates in $O(1)$ with a single array indexation, eliminating binary search over spline anchors. The remaining window is verified with binary search within the bounded corridor $[-\varepsilon, +\varepsilon]$.
+* **Core Philosophy**: Fits a greedy linear spline with error bound \\(\varepsilon\\) during a single sequential scan, and layers a direct radix lookup table indexing the top \\(r\\) bits of spline segment keys.
+* **Hardware Profile**: The top radix lookup operates in \\(O(1)\\) with a single array indexation, eliminating binary search over spline anchors. The remaining window is verified with binary search within the bounded corridor \\([-\varepsilon, +\varepsilon]\\).
 * **Key Advantage**: Extremely fast single-pass build time with integer-only radix indexing. Predictable flat memory layout.
-* **Primary Bottleneck**: Radix sensitivity. Highly skewed keys sharing identical leading bit patterns degrade the radix table's selectivity, forcing larger spline intervals or excessive radix table memory allocation ($2^r \times \text{pointer size}$).
+* **Primary Bottleneck**: Radix sensitivity. Highly skewed keys sharing identical leading bit patterns degrade the radix table's selectivity, forcing larger spline intervals or excessive radix table memory allocation (\\(2^r \times \text{pointer size}\\)).
 
 ### ALEX (Adaptive Learned Index)
 * **Core Philosophy**: Blends learned linear models with gapped arrays inside dynamic tree nodes. Models predict target slots within gapped memory buffers, absorbing incoming insertions without immediate structural shifts.
@@ -46,10 +46,10 @@ This document provides a comparative analysis of the primary learned and classic
 * **Primary Bottleneck**: Memory fragmentation caused by vacant gap slots. Degrades under non-uniform insertion bursts, triggering costly node expansions and structural rebalancing.
 
 ### PGM-Index (`learned_index_lab`)
-* **Core Philosophy**: Uses optimal streaming piecewise linear approximation (PLA) to compute the minimal number of segments $S$ covering $N$ keys within a deterministic vertical error corridor $\pm \varepsilon$. The resulting segment anchors can themselves be indexed recursively.
-* **Hardware Profile**: Each segment is represented by a 24-byte struct (`key: u64`, `slope: f64`, `intercept: f64`). Local search executes within a bounded slice ($2\varepsilon + 1$ keys) using SIMD (AVX2/NEON) or branchless scans.
-* **Key Advantage**: Provable worst-case guarantees for both lookup time ($O(\log S + \log \varepsilon)$) and segment count optimality (Ferragina & Vinciguerra, 2020), with low metadata overhead (`0.003 MiB` to `1.500 MiB` per million keys across tested workloads vs `45.776 MiB` total for `BTreeMap`).
-* **Primary Bottleneck**: Immutable base data array. Dynamic writes require out-of-place LSM-tree buffering (`ConcurrentPgmIndex`) or two-way batch merges ($O(N + M)$). Slower than `BTreeMap` on heavy-tailed Pareto distributions (e.g. SOSD Books) where non-linear steps increase segment counts.
+* **Core Philosophy**: Uses optimal streaming piecewise linear approximation (PLA) to compute the minimal number of segments \\(S\\) covering \\(N\\) keys within a deterministic vertical error corridor \\(\pm \varepsilon\\). The resulting segment anchors can themselves be indexed recursively.
+* **Hardware Profile**: Each segment is represented by a 24-byte struct (`key: u64`, `slope: f64`, `intercept: f64`). Local search executes within a bounded slice (\\(2\varepsilon + 1\\) keys) using SIMD (AVX2/NEON) or branchless scans.
+* **Key Advantage**: Provable worst-case guarantees for both lookup time (\\(O(\log S + \log \varepsilon)\\)) and segment count optimality (Ferragina & Vinciguerra, 2020), with low metadata overhead (`0.003 MiB` to `1.500 MiB` per million keys across tested workloads vs `45.776 MiB` total for `BTreeMap`).
+* **Primary Bottleneck**: Immutable base data array. Dynamic writes require out-of-place LSM-tree buffering (`ConcurrentPgmIndex`) or two-way batch merges (\\(O(N + M)\\)). Slower than `BTreeMap` on heavy-tailed Pareto distributions (e.g. SOSD Books) where non-linear steps increase segment counts.
 
 ---
 
@@ -57,11 +57,11 @@ This document provides a comparative analysis of the primary learned and classic
 
 | Metric / Dimension | B+Tree / `BTreeMap` | RMI | ALEX | RadixSpline | PGM-Index |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Deterministic Error Bound | Exact page boundaries | No (heuristic fallback) | No (gapped offsets) | Yes ($\pm \varepsilon$) | Yes ($\pm \varepsilon$ provable) |
-| Segment Count Optimality | N/A | Heuristic | Heuristic | Greedy heuristic | Provably optimal for fixed $\varepsilon$ |
-| Build Time Complexity | $O(N \log N)$ | $O(N \cdot \text{epochs})$ | $O(N \log N)$ | $O(N)$ single pass | $O(N)$ single pass |
+| Deterministic Error Bound | Exact page boundaries | No (heuristic fallback) | No (gapped offsets) | Yes (\\(\pm \varepsilon\\)) | Yes (\\(\pm \varepsilon\\) provable) |
+| Segment Count Optimality | N/A | Heuristic | Heuristic | Greedy heuristic | Provably optimal for fixed \\(\varepsilon\\) |
+| Build Time Complexity | \\(O(N \log N)\\) | \\(O(N \cdot \text{epochs})\\) | \\(O(N \log N)\\) | \\(O(N)\\) single pass | \\(O(N)\\) single pass |
 | Index Metadata (% of raw data) | 15.0% – 30.0% | 0.1% – 1.0% | 10.0% – 25.0% | 0.1% – 1.0% | 0.04% – 19.7% (workload-dependent) |
-| In-Place Insertions | Native ($O(\log N)$) | Not supported | Native ($O(\log N)$) | Not supported | Out-of-place LSM buffer / batch merge ($O(N + M)$) |
+| In-Place Insertions | Native (\\(O(\log N)\\)) | Not supported | Native (\\(O(\log N)\\)) | Not supported | Out-of-place LSM buffer / batch merge (\\(O(N + M)\\)) |
 | Concurrent Writes | Fine-grained latches | None | Node locks | None | Double-buffered MVCC snapshots (`ConcurrentPgmIndex`) |
 | Extreme Skew Resilience | Distribution-agnostic | Sensitive | Moderate | Sensitive to shared prefixes | Sensitive to step discontinuities |
 | Primary Hardware Bottleneck | Pointer chasing / DRAM | ALU / model evaluation | Cache & node shifts | Radix table / memory | Segment lookup + local corridor scan |

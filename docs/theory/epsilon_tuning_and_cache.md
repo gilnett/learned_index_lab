@@ -4,7 +4,7 @@
 
 In the Piecewise Geometric Model (PGM-Index), the parameter **ε** (epsilon) is the single most critical configuration knob. It defines the **maximum absolute error bound** guaranteed by the streaming Piecewise Linear Approximation (PLA) algorithm:
 
-$$|\text{Pos}_{\text{actual}}(k) - \text{Pos}_{\text{predicted}}(k)| \le \varepsilon$$
+\\[|\text{Pos}\_{\text{actual}}(k) - \text{Pos}\_{\text{predicted}}(k)| \le \varepsilon\\]
 
 Understanding how ε interacts with CPU cache line sizes (64 bytes), L1/L2 data cache capacities, and algorithmic search complexities is essential for achieving optimal lookup throughput and memory efficiency.
 
@@ -14,7 +14,7 @@ Understanding how ε interacts with CPU cache line sizes (64 bytes), L1/L2 data 
 
 During the third phase of a PGM lookup, the algorithm performs a local verification scan within the bounded interval:
 
-$$[\text{Pos}_{\text{approx}} - \varepsilon, \text{Pos}_{\text{approx}} + \varepsilon]$$
+\\[[\text{Pos}\_{\text{approx}} - \varepsilon, \text{Pos}\_{\text{approx}} + \varepsilon]\\]
 
 This window contains at most **2ε + 1 elements**. For 64-bit unsigned integer keys (`u64`, 8 bytes per key), contiguous memory layout directly determines how many 64-byte CPU cache lines are touched:
 
@@ -39,7 +39,7 @@ This window contains at most **2ε + 1 elements**. For 64-bit unsigned integer k
 
 The total lookup latency of a single-level PGM-Index is governed by the sum of two distinct search phases:
 
-$$T_{\text{lookup}} = \underbrace{T_{\text{segment}}(S)}_{O(\log S)} + \underbrace{T_{\text{ALU}}}_{O(1)} + \underbrace{T_{\text{local}}(\varepsilon)}_{O(\log \varepsilon)}$$
+\\[T\_{\text{lookup}} = \underbrace{T\_{\text{segment}}(S)}\_{O(\log S)} + \underbrace{T\_{\text{ALU}}}\_{O(1)} + \underbrace{T\_{\text{local}}(\varepsilon)}\_{O(\log \varepsilon)}\\]
 
 * **Increasing ε**:
   * Widens the slope corridor `[s_min, s_max]`, allowing each segment to cover a wider span of keys.

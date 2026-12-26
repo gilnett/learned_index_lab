@@ -2,14 +2,14 @@
 
 ## Summary Extract
 
-Traditional database indexes treat search keys as opaque values and navigate through comparison-based pointer hierarchies ($B\text{-Tree}$, $B^+\text{-Tree}$, LSM block indexes), incurring $O(\log N)$ sequential pointer dereferences across memory.
+Traditional database indexes treat search keys as opaque values and navigate through comparison-based pointer hierarchies (\\(B\text{-Tree}\\), \\(B^+\text{-Tree}\\), LSM block indexes), incurring \\(O(\log N)\\) sequential pointer dereferences across memory.
 
 **Learned Index Structures** reframe indexing as a regression problem:
-Given a sorted sequence of keys $K = (k_0, k_1, \dots, k_{N-1})$, the ordinal rank and position of any key $k$ is proportional to the Empirical Cumulative Distribution Function (CDF):
+Given a sorted sequence of keys \\(K = (k\_0, k\_1, \dots, k\_{N-1})\\), the ordinal rank and position of any key \\(k\\) is proportional to the Empirical Cumulative Distribution Function (CDF):
 
-$$\text{Pos}(k) \approx N \times \text{CDF}(k)$$
+\\[\text{Pos}(k) \approx N \times \text{CDF}(k)\\]
 
-By approximating the CDF with functional models (such as piecewise linear segments), the search algorithm replaces pointer chasing with an in-register arithmetic calculation that narrows the target key's location down to a deterministic corridor $[\text{Pos}_{\text{approx}} - \epsilon, \text{Pos}_{\text{approx}} + \epsilon]$. Final retrieval is then performed via a fast local verification scan within the contiguous data buffer.
+By approximating the CDF with functional models (such as piecewise linear segments), the search algorithm replaces pointer chasing with an in-register arithmetic calculation that narrows the target key's location down to a deterministic corridor \\([\text{Pos}\_{\text{approx}} - \epsilon, \text{Pos}\_{\text{approx}} + \epsilon]\\). Final retrieval is then performed via a fast local verification scan within the contiguous data buffer.
 
 ---
 
