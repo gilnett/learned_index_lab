@@ -1,6 +1,6 @@
 use learned_index_lab::ConcurrentPgmIndex;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Barrier};
 use std::thread;
 
 #[test]
@@ -45,24 +45,33 @@ fn test_concurrent_mvcc_security_stress_readers_writers_and_tombstones() {
     let base: Vec<u64> = (0..2_000).map(|i| i * 2).collect();
     let idx = Arc::new(ConcurrentPgmIndex::new(base, 8, 256));
     let done = Arc::new(AtomicBool::new(false));
+    let start_barrier = Arc::new(Barrier::new(9));
 
-    // 8 lock-free reader threads continuously querying during writes & compactions
+    // 8 reader threads continuously querying during writes & compactions
     let mut readers = Vec::new();
     for tid in 0..8u64 {
         let idx = Arc::clone(&idx);
         let done = Arc::clone(&done);
+        let barrier = Arc::clone(&start_barrier);
         readers.push(thread::spawn(move || {
+            barrier.wait();
             let mut ops = 0usize;
-            while !done.load(Ordering::Relaxed) {
-                // Even keys >= 2000 are never deleted; key 0 is never deleted
+            loop {
+                // Key 0 is never deleted
                 assert!(idx.contains(0));
                 let probe = (tid * 100) + 1;
                 let _ = idx.contains(probe);
                 ops += 1;
+                if done.load(Ordering::Acquire) {
+                    break;
+                }
             }
             ops
         }));
     }
+
+    // Release all 8 readers simultaneously with the writer
+    start_barrier.wait();
 
     // Writer thread: inserts odd keys, deletes selected even keys, compacts repeatedly
     for i in 1..2_000u64 {
@@ -76,7 +85,7 @@ fn test_concurrent_mvcc_security_stress_readers_writers_and_tombstones() {
     }
     idx.compact();
 
-    done.store(true, Ordering::Relaxed);
+    done.store(true, Ordering::Release);
     for h in readers {
         let ops = h.join().expect("reader thread panicked during compaction");
         assert!(ops > 0);
