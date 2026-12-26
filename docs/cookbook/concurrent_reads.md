@@ -77,4 +77,4 @@ pub fn parallel_batch_lookup(pgm: &PgmIndex, query_keys: &[u64]) -> Vec<Option<u
 ```
 
 ### Performance Characteristic
-On a 16-core system, read throughput scales near-linearly ($> 14\times$ speedup) because the contiguous segment array fits permanently in each core's private L2 cache.
+Because segment headers and data buffers are read-only, concurrent reader threads share cache lines in read-only coherence states without lock contention or false sharing. Actual multi-core scaling depends on hardware memory bandwidth and whether the active segment array fits in per-core L2/L3 cache.

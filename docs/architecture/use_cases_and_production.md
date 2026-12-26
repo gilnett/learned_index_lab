@@ -6,16 +6,16 @@ This document details practical integration patterns, performance trade-offs, an
 
 ## Decision Matrix: Selecting the Right Index Structure
 
-| Workload Characteristic | Recommended Structure | Rationale |
+| Workload Characteristic | Candidate Structure | Rationale |
 | :--- | :--- | :--- |
-| **Frequent in-place mutations / OLTP** | **`BTreeMap` / `B+Tree`** | Better suited for dynamic concurrent writes, page splits, and transaction management. |
-| **Immutable / Read-heavy sorted datasets (< 10M keys)** | **`PgmIndex`** | Ideal for SSTables in LSM engines, Parquet columnar row groups, and static lookup tables. |
-| **Massive datasets (> 10M keys) where segments overflow L3** | **`MultilevelPgmIndex`** | Recursive PGM tree guarantees O(h * log eps) lookup without binary searching large segment arrays. |
-| **Irregular distributions / Extreme Pareto skew / Micro-bursts** | **`BTreeMap` / `EytzingerSearch`** | Localized tree node caching and branchless binary search outperform linear approximation when segment counts explode. |
-| **Memory-constrained environments** | **`PgmIndex` / `MultilevelPgmIndex`** | Reduces index metadata footprint by up to 14,700x (~5.7x total resident RAM) compared to pointer-based trees. |
-| **Batch ingestion / SSTable compaction** | **`merge_sorted_batch`** | Merges sorted batches in O(N + M) and rebuilds streaming PLA segments at > 10M keys/sec. |
-| **Cache-friendly binary search** | **`EytzingerSearch`** | Replaces standard `slice::binary_search` with branchless level-order traversal when duplicate data buffer is tolerable. |
-| **Zero extra memory allowed** | **`slice::binary_search`** | In-situ search over pre-sorted data with 0 KB metadata overhead. |
+| Frequent in-place mutations / OLTP | `BTreeMap` / B+Tree | Supports dynamic concurrent writes, page splits, and transaction management directly in place. |
+| Immutable / Read-heavy sorted datasets ($N \le 10^7$) | `PgmIndex` / `BorrowedPgmIndex` | Fits SSTables in LSM engines, Parquet columnar row groups, and memory-mapped static lookup tables. |
+| Large datasets ($N > 10^7$) where segments exceed L3 | `MultilevelPgmIndex` | Recursive PGM tree provides $O(h \cdot \log \epsilon)$ lookup without binary searching large segment arrays. |
+| Mixed curvature with explicit memory budget | `AdaptivePgmIndex` | Tunes local $\epsilon$ per segment based on slope variation and optional `memory_budget_bytes`. |
+| Concurrent reads with buffered inserts and deletes | `ConcurrentPgmIndex` | Combines immutable `MultilevelPgmIndex` snapshots with a double-buffered LSM write buffer and tombstones. |
+| Irregular distributions / heavy Pareto skew | `BTreeMap` / `EytzingerSearch` | Localized tree node caching and branchless binary search avoid segment count growth on step discontinuities. |
+| Serialized SSTable block metadata | `SstableBlockIndex` / `ColumnarBlockIndex` | Versioned CRC32 zero-copy binary index and sparse block zone-map pruning. |
+| Zero extra index memory allowed | `slice::binary_search` | In-situ search over pre-sorted data with `0.000 MiB` metadata overhead. |
 
 ---
 

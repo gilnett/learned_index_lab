@@ -45,27 +45,26 @@ This document provides a comparative analysis of the primary learned and classic
 * **Key Advantage**: Efficient dynamic insertions and updates within an in-memory learned architecture, outperforming B+Trees on mixed read/write workloads under gentle distributions.
 * **Primary Bottleneck**: Memory fragmentation caused by vacant gap slots. Degrades under non-uniform insertion bursts, triggering costly node expansions and structural rebalancing.
 
-### PGM-Index (`learned-index`)
+### PGM-Index (`learned_index_lab`)
 * **Core Philosophy**: Uses optimal streaming piecewise linear approximation (PLA) to compute the minimal number of segments $S$ covering $N$ keys within a deterministic vertical error corridor $\pm \varepsilon$. The resulting segment anchors can themselves be indexed recursively.
-* **Hardware Profile**: Each segment is represented by a compact 24-byte struct (`key: u64`, `slope: f32`, `intercept: f32`). Local search executes within a tiny bounded slice ($2\varepsilon + 1$ keys), fully residing in L1 cache (e.g. 65 elements for $\varepsilon=32$).
-* **Key Advantage**: Provable worst-case guarantees for both lookup time ($O(\log S + \log \varepsilon)$) and segment count optimality (Ferragina & Vinciguerra, 2020). Extreme index compression (metadata down to $0.003\text{ MB}$ per million keys vs $45.8\text{ MB}$ for `BTreeMap`).
-* **Primary Bottleneck**: Immutable base data array. Dynamic writes require out-of-place LSM-tree buffering or two-way batch merges ($O(N + M)$). Slower than classical trees on extreme Pareto heavy tails (e.g. SOSD Books) where non-linear steps explode segment counts.
+* **Hardware Profile**: Each segment is represented by a 24-byte struct (`key: u64`, `slope: f64`, `intercept: f64`). Local search executes within a bounded slice ($2\varepsilon + 1$ keys) using SIMD (AVX2/NEON) or branchless scans.
+* **Key Advantage**: Provable worst-case guarantees for both lookup time ($O(\log S + \log \varepsilon)$) and segment count optimality (Ferragina & Vinciguerra, 2020), with low metadata overhead (`0.003 MiB` to `1.500 MiB` per million keys across tested workloads vs `45.776 MiB` total for `BTreeMap`).
+* **Primary Bottleneck**: Immutable base data array. Dynamic writes require out-of-place LSM-tree buffering (`ConcurrentPgmIndex`) or two-way batch merges ($O(N + M)$). Slower than `BTreeMap` on heavy-tailed Pareto distributions (e.g. SOSD Books) where non-linear steps increase segment counts.
 
 ---
 
 ## 3. Detailed Trade-off Matrix
 
 | Metric / Dimension | B+Tree / `BTreeMap` | RMI | ALEX | RadixSpline | PGM-Index |
-|:---|:---|:---|:---|:---|:---|
-| **Deterministic Error ± ε** | Exact page boundaries | No (heuristic fallback) | No (gapped offsets) | Yes (± ε) | **Yes (± ε provable)** |
-| **Segment Count Optimality** | N/A | Heuristic | Heuristic | Greedy heuristic | **Provably optimal** |
-| **Build Time Complexity** | O(N log N) | O(N · epochs) | O(N log N) | **O(N) single pass** | **O(N) single pass** |
-| **Build Throughput** | 2–5 M keys/s | 0.2–1 M keys/s | 1–4 M keys/s | **> 20 M keys/s** | **10–15 M keys/s** |
-| **Index Metadata Overhead** | High (15%–30%) | Low (< 1%) | Moderate (10%–25%) | Very Low (< 1%) | **Minimal (< 0.1% to 0.01%)** |
-| **In-Place Insertions** | **Native (O(log N))** | Not supported | **Native (O(log N))** | Not supported | LSM / Batch Rebuild (O(N + M)) |
-| **Concurrent Writes** | **High (fine-grained latches)** | None | Complex node locks | None | Reader-Writer lock on snapshot |
-| **Extreme Skew Resilience** | **Optimal** | Poor | Moderate | Poor | Moderate to Poor |
-| **Hardware Fit** | Memory latency bound | ALU bound | Cache & pointer bound | Memory latency bound | **L1 cache bound (local scan)** |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Deterministic Error Bound | Exact page boundaries | No (heuristic fallback) | No (gapped offsets) | Yes ($\pm \varepsilon$) | Yes ($\pm \varepsilon$ provable) |
+| Segment Count Optimality | N/A | Heuristic | Heuristic | Greedy heuristic | Provably optimal for fixed $\varepsilon$ |
+| Build Time Complexity | $O(N \log N)$ | $O(N \cdot \text{epochs})$ | $O(N \log N)$ | $O(N)$ single pass | $O(N)$ single pass |
+| Index Metadata (% of raw data) | 15.0% – 30.0% | 0.1% – 1.0% | 10.0% – 25.0% | 0.1% – 1.0% | 0.04% – 19.7% (workload-dependent) |
+| In-Place Insertions | Native ($O(\log N)$) | Not supported | Native ($O(\log N)$) | Not supported | Out-of-place LSM buffer / batch merge ($O(N + M)$) |
+| Concurrent Writes | Fine-grained latches | None | Node locks | None | Double-buffered MVCC snapshots (`ConcurrentPgmIndex`) |
+| Extreme Skew Resilience | Distribution-agnostic | Sensitive | Moderate | Sensitive to shared prefixes | Sensitive to step discontinuities |
+| Primary Hardware Bottleneck | Pointer chasing / DRAM | ALU / model evaluation | Cache & node shifts | Radix table / memory | Segment lookup + local corridor scan |
 
 ---
 
@@ -85,13 +84,13 @@ Select the indexing structure tailored to workload constraints:
    * **Recommendation**: **RadixSpline**.
    * *Reasoning*: Constructing the index requires only a single sequential pass with direct radix table population, ideal for short-lived immutable batches.
 
-4. **Immutable SSTables, Parquet Footers, NVMe/DRAM Constrained Systems**:
-   * **Recommendation**: **PGM-Index (`learned-index`)**.
-   * *Reasoning*: Minimal metadata footprint ($14,700\times$ smaller than B-Trees) and strict deterministic worst-case bounds make it suited for read-heavy immutable storage layers.
+4. **Immutable SSTables, Parquet Footers, Memory-Constrained Systems**:
+   * **Recommendation**: `PgmIndex` / `SstableBlockIndex` (`learned_index_lab`).
+   * *Reasoning*: Low metadata footprint (`0.003 MiB` to `0.283 MiB` mean across tested suites vs `45.776 MiB` total for `BTreeMap`) and deterministic worst-case bounds suit read-heavy immutable storage layers.
 
 5. **Heavy-Tailed, Non-Linear Key Distributions (e.g. Pareto, Power-Law Books)**:
-   * **Recommendation**: **Classical B+Tree / `EytzingerSearch`**.
-   * *Reasoning*: Empirical benchmarks demonstrate that classical structures outperform linear learned models by $2.8\times$ when severe key clustering causes segment count explosion.
+   * **Recommendation**: Classical B+Tree / `BTreeMap` or `EytzingerSearch`.
+   * *Reasoning*: In our 10-run SOSD Books benchmark, `BTreeMap` recorded `39.7 ns` mean latency vs `150.2 ns` for `PGM-Index` when severe clustering increases segment counts.
 
 ---
 

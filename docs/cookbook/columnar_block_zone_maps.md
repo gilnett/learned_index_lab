@@ -2,7 +2,7 @@
 
 In analytical engines (such as ClickHouse, DuckDB, and Apache Parquet), table data is horizontally partitioned into compressed row groups or data pages (typically 64 KB to 100,000 rows each).
 
-Rather than indexing every individual record, `PgmIndex` can serve as a ultra-compact **sparse block index** over row-group boundaries to prune non-matching blocks without decompression.
+Rather than indexing every individual record, `PgmIndex` can serve as a compact **sparse block index** over row-group boundaries to prune non-matching blocks without decompression.
 
 ---
 
@@ -70,5 +70,5 @@ impl ColumnarBlockIndex {
 
 ## Production Impact
 
-- **Footprint**: For 100,000 blocks covering 1 billion rows, the sparse boundary index requires less than **32 KB of RAM**, residing permanently in L1/L2 cache.
-- **I/O Savings**: Queries eliminate up to 99.9% of decompression and storage reads by targeting only candidate blocks identified by the PGM model.
+- **Footprint**: Index metadata consumes `S × 24 bytes` for `S` learned segments (plus struct overhead), independent of individual row payload size.
+- **I/O Savings**: For `B` sorted blocks, `locate_candidate_blocks` returns at most `2` candidate blocks, pruning `(B - 2) / B` of non-matching blocks before decompression.

@@ -21,26 +21,26 @@ This design mirrors the immutable SSTable compaction architecture used in LSM-tr
 
 ---
 
-## Engineering Trade-Offs: When Batch Merge Wins vs. When B-Tree Wins
+## Engineering Trade-Offs: Batch Merge vs. In-Place B-Tree
 
 | Workload Dimension | Dynamic In-Place B-Tree (`BTreeMap`) | Batch Merge + Streaming PLA (`PgmIndex`) |
 | :--- | :--- | :--- |
-| **Point Updates ($M = 1$ key)** | **$O(\log N)$ ($\approx 20\text{–}25$ ops)** | $OO(N) full buffer rewrite (massive write amplification) |
-| **Small Batches ($M \ll N$)** | **$O(M \log N)$ (localized node edits)** | $O(N + M)$ (rewrites all $N$ elements) |
-| **Large Compactions ($M \approx N$)** | $OO(M log(N + M)) pointer hops | **$O(N + M)$ strictly contiguous stream** |
-| **Transient Memory During Write** | **Zero extra buffer (node-by-node allocation)** | **$2 \times (N + M)$ double-buffering during merge** |
-| **Post-Merge Total Memory (1M keys)** | ~45.78 MB (nodes + data embedded) | **~7.65 MB – 9.13 MB** (7.63 MB data + index metadata) |
-| **Concurrent Read Interference** | Requires locks / latching or tree cow | **Lock-free immutable snapshot reads** |
+| Point Updates ($M = 1$) | $O(\log N)$ localized node update | $O(N)$ full buffer rewrite |
+| Small Batches ($M \ll N$) | $O(M \log N)$ localized node edits | $O(N + M)$ full array rewrite |
+| Large Compactions ($M \approx N$) | $O(M \log(N + M))$ pointer traversals | $O(N + M)$ contiguous sequential merge |
+| Transient Memory During Write | Node-by-node allocation | $2 \times (N + M)$ double-buffering during merge |
+| Post-Merge Total Memory (1M keys) | 45.776 MiB | 7.632 MiB – 9.129 MiB |
+| Concurrent Read Interference | Requires locks or copy-on-write tree | Lock-free immutable snapshot reads |
 
 ---
 
 ## Key Architectural Takeaways
 
 1. **Write Amplification on Small Batches**:
-   If an application requires frequent single-key insertions or random updates, **`BTreeMap` is overwhelmingly superior**. Rebuilding a PGM index for small $M$ wastes millions of CPU cycles re-approximating unchanged regions.
+   For workloads with frequent single-key random updates, `BTreeMap` avoids full-buffer rewrites. Rebuilding a PGM index for small $M$ re-scans unchanged regions.
 
 2. **Transient Double-Buffering Overhead**:
-   Merging a dataset of size $N$ with a batch $M$ requires allocating a contiguous buffer of size $(N + M) \times 8\text{ bytes}$. During the merge, both the old buffer and the new buffer reside simultaneously in memory. In memory-constrained environments, this transient peak can cause out-of-memory errors unless disk spillover is implemented.
+   Merging a dataset of size $N$ with a batch $M$ requires allocating a contiguous buffer of size $(N + M) \times 8\text{ bytes}$. During the merge, both the old buffer and the new buffer reside simultaneously in memory.
 
-3. **Sweet Spot**:
-   Batch merge and streaming rebuild is optimal specifically for **write-rare, read-heavy analytical workloads (OLAP)** or **LSM-tree compaction stages** where updates naturally occur in massive, pre-sorted blocks.
+3. **Target Use Case**:
+   Batch merge and streaming rebuild fit write-rare analytical workloads (OLAP) and LSM-tree compaction stages where updates arrive in large, pre-sorted blocks. For mixed concurrent read/write workloads, `ConcurrentPgmIndex` buffers inserts and tombstones between compactions.

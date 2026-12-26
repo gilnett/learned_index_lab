@@ -15,22 +15,21 @@ fn build_indexes(keys: Vec<u64>) {
     let n = keys.len();
 
     if n <= 10_000_000 {
-        // Single-level PGM-Index: optimal for datasets up to 10M keys
-        // ε = 32 maps the 65-key local window into ~8 CPU cache lines (512 bytes)
+        // Single-level PGM-Index: ε = 32 defines a 65-key local window (520 bytes)
         let pgm = PgmIndex::build(keys, 32);
         println!(
-            "PgmIndex: {} segments ({:.2} KB metadata)",
+            "PgmIndex: {} segments ({:.3} MiB metadata)",
             pgm.segments().len(),
-            pgm.metadata_bytes() as f64 / 1024.0
+            pgm.metadata_bytes() as f64 / (1024.0 * 1024.0)
         );
     } else {
-        // Multilevel PGM-Index: for massive scale (> 10M keys)
+        // Multilevel PGM-Index: for large datasets (> 10M keys)
         // ε = 32 at base layer, ε_rec = 16 for upper recursive index layers
         let ml_pgm = MultilevelPgmIndex::build_with_epsilons(keys, 32, 16);
         println!(
-            "MultilevelPgmIndex: {} levels ({:.2} KB metadata)",
+            "MultilevelPgmIndex: {} levels ({:.3} MiB metadata)",
             ml_pgm.height(),
-            ml_pgm.metadata_bytes() as f64 / 1024.0
+            ml_pgm.metadata_bytes() as f64 / (1024.0 * 1024.0)
         );
     }
 }
@@ -93,7 +92,7 @@ use learned_index_lab::PgmIndex;
 
 fn execute_range_query(pgm: &PgmIndex, start_ts: u64, end_ts: u64) -> &[u64] {
     // Zero heap allocations: returns a direct subslice &[u64]
-    let slice = pgm.range(start_ts, end_ts);
+    let slice = pgm.range(start_ts..end_ts);
 
     println!(
         "Range [{}, {}) matched {} contiguous records",
